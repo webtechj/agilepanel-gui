@@ -148,7 +148,7 @@ func TestSecurityAuditEndpoint(t *testing.T) {
 }
 
 func TestServeStaticETag(t *testing.T) {
-	handler := serveStatic("style.css", "text/css")
+	handler := serveStatic("assets/css/style.css", "text/css")
 	req := httptest.NewRequest("GET", "/style.css", nil)
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, req)

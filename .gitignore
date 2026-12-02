@@ -1,7 +1,10 @@
-# Binaries
+# Binaries & Build Outputs
 agilepanel-gui
 agilepanel-gui.exe
 agilepanel-gui-*
+bin/
+dist/
+build/
 *.exe
 *.exe~
 *.dll
@@ -9,6 +12,15 @@ agilepanel-gui-*
 *.dylib
 *.test
 *.out
+
+# Environment, Secrets & Certificates
+.env
+.env.*
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
 
 # Local mock states & backups
 state.json

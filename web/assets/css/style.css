@@ -2,11 +2,11 @@
 :root {
     --bg-main: #0b0f19;
     --bg-sidebar: #0f172a;
-    --bg-card: rgba(17, 24, 39, 0.65);
-    --bg-card-hover: rgba(23, 32, 54, 0.75);
-    --glass-bg: rgba(17, 24, 39, 0.55);
+    --bg-card: rgba(17, 24, 39, 0.92);
+    --bg-card-hover: rgba(24, 33, 54, 0.96);
+    --glass-bg: rgba(17, 24, 39, 0.88);
     --glass-border: rgba(255, 255, 255, 0.08);
-    --glass-border-hover: rgba(99, 102, 241, 0.35);
+    --glass-border-hover: rgba(99, 102, 241, 0.4);
     --text-primary: #f8fafc;
     --text-muted: #94a3b8;
     --text-dim: #64748b;
@@ -17,10 +17,10 @@
     --success-glow: rgba(16, 185, 129, 0.2);
     --warning: #f59e0b;
     --danger: #ef4444;
-    --font-sans: 'Outfit', sans-serif;
-    --font-mono: 'JetBrains Mono', monospace;
-    --card-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
-    --transition-smooth: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+    --font-mono: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, monospace;
+    --card-shadow: 0 4px 20px rgba(0, 0, 0, 0.28);
+    --transition-smooth: transform 0.16s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 
 * {
@@ -29,12 +29,16 @@
     box-sizing: border-box;
 }
 
+:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
 body {
     background-color: var(--bg-main);
-    background-image: 
+    background-image:
         radial-gradient(circle at 15% 15%, rgba(99, 102, 241, 0.05) 0%, transparent 45%),
         radial-gradient(circle at 85% 85%, rgba(124, 58, 237, 0.04) 0%, transparent 45%);
-    background-attachment: fixed;
     color: var(--text-primary);
     font-family: var(--font-sans);
     min-height: 100vh;
@@ -209,8 +213,6 @@ body {
 
 .metric-card {
     background: var(--bg-card);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
     border: 1px solid var(--glass-border);
     padding: 1.5rem;
     border-radius: 16px;
@@ -387,8 +389,6 @@ body {
 /* Sections & Grids */
 .content-section {
     background: var(--bg-card);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
     border: 1px solid var(--glass-border);
     border-radius: 16px;
     padding: 1.75rem;
@@ -552,8 +552,7 @@ body {
     display: none;
     align-items: center;
     justify-content: center;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(6px);
     padding: 1rem;
     box-sizing: border-box;
 }
@@ -1180,8 +1179,7 @@ body {
     min-width: 210px;
     padding: 0.5rem;
     margin-top: 0.4rem;
-    backdrop-filter: blur(24px) saturate(180%);
-    animation: dropdownScaleIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    animation: dropdownScaleIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes dropdownScaleIn {
@@ -1264,7 +1262,6 @@ body {
     z-index: 99999;
     line-height: 1.4;
     text-align: center;
-    backdrop-filter: blur(10px);
 }
 
 [data-tooltip]:hover::after {
@@ -1283,8 +1280,7 @@ body {
     z-index: 100000;
     min-width: 180px;
     padding: 0.5rem;
-    backdrop-filter: blur(24px) saturate(180%);
-    animation: dropdownScaleIn 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+    animation: dropdownScaleIn 0.14s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .context-item {
@@ -1458,10 +1454,8 @@ body {
 }
 
 .toast {
-    background: rgba(18, 18, 24, 0.88);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     color: #ffffff;
     padding: 12px 20px;
     border-radius: 10px;
@@ -2074,8 +2068,7 @@ body {
     border-radius: 16px;
     padding: 1.5rem 1.75rem;
     margin-bottom: 1.5rem;
-    backdrop-filter: blur(12px);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
 }
 
 @media (max-width: 900px) {
@@ -2764,8 +2757,6 @@ body {
 /* Rich Service Card */
 .svc-card {
     background: var(--bg-card);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
     border: 1px solid var(--glass-border);
     border-radius: 16px;
     padding: 1.25rem 1.4rem;
@@ -3145,8 +3136,6 @@ body {
 
 .site-stat-card {
     background: var(--bg-card);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
     border: 1px solid var(--glass-border);
     border-radius: 14px;
     padding: 1.15rem 1.25rem;
@@ -3216,8 +3205,6 @@ body {
     gap: 1rem;
     margin-bottom: 1.25rem;
     background: var(--bg-card);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
     border: 1px solid var(--glass-border);
     border-radius: 14px;
     padding: 0.85rem 1.25rem;
@@ -3412,6 +3399,15 @@ body {
 @media (max-width: 600px) {
     .sites-stats-bar {
         grid-template-columns: 1fr;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
     }
 }
 

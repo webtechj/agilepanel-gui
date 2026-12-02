@@ -495,7 +495,7 @@ func getAgilePanelVersion() string {
 		} else if _, err := exec.LookPath("ap.exe"); err == nil {
 			apBin = "ap.exe"
 		} else {
-			cachedAPVersion = "1.1.8"
+			cachedAPVersion = "1.1.9"
 			cachedAPVersionTime = time.Now()
 			return cachedAPVersion
 		}
@@ -592,11 +592,16 @@ func getDatabaseSizes() map[string]float64 {
 func handleStatusAPI(w http.ResponseWriter, r *http.Request) {
 	state, _ := readState()
 
+	servicesDetail := getServicesList()
+	svcActive := make(map[string]bool, len(servicesDetail))
+	for _, svc := range servicesDetail {
+		svcActive[svc.ID] = svc.Active
+	}
 	services := map[string]bool{
-		"caddy":   getServiceStatus("caddy"),
-		"mariadb": getServiceStatus("mariadb"),
-		"redis":   getServiceStatus("redis-server"),
-		"php-fpm": getServiceStatus("php8.3-fpm") || getServiceStatus("php8.2-fpm") || getServiceStatus("php8.1-fpm"),
+		"caddy":   svcActive["caddy"],
+		"mariadb": svcActive["mariadb"],
+		"redis":   svcActive["redis-server"],
+		"php-fpm": svcActive["php8.3-fpm"] || svcActive["php8.2-fpm"] || svcActive["php8.1-fpm"],
 	}
 
 	wpCount := 0
@@ -648,8 +653,6 @@ func handleStatusAPI(w http.ResponseWriter, r *http.Request) {
 	if hostname == "" {
 		hostname = "agilepanel-node"
 	}
-
-	servicesDetail := getServicesList()
 
 	status := map[string]interface{}{
 		"cpu":            getCPU(),
@@ -1467,47 +1470,69 @@ func handleSitesS3RestoreAPI(w http.ResponseWriter, r *http.Request) {
 	handleSiteRestoreAPI(w, r, domain, timestamp)
 }
 
-func handleSitesToggleStagingUnlockAPI(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	var payload struct {
-		Domain   string `json:"domain"`
-		Unlocked bool   `json:"unlocked"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
-		return
-	}
-
-	if !isValidDomain(payload.Domain) {
+// updateSiteConfig validates a domain, mutates the matching site in state.json, persists, and logs an audit event.
+func updateSiteConfig(w http.ResponseWriter, r *http.Request, domain, auditAction, auditDetail, successMsg string, mutate func(*SiteConfig)) bool {
+	if !isValidDomain(domain) {
 		http.Error(w, "Invalid domain format", http.StatusBadRequest)
-		return
+		return false
 	}
 
 	state, err := readState()
 	if err != nil {
 		http.Error(w, "Failed to read state", http.StatusInternalServerError)
-		return
+		return false
 	}
 
 	found := false
-	for i, s := range state.Sites {
-		if strings.EqualFold(s.Domain, payload.Domain) {
-			state.Sites[i].StagingUnlocked = payload.Unlocked
+	for i := range state.Sites {
+		if strings.EqualFold(state.Sites[i].Domain, domain) {
+			mutate(&state.Sites[i])
 			found = true
 			break
 		}
 	}
 	if !found {
 		http.Error(w, "Site not found", http.StatusNotFound)
-		return
+		return false
 	}
 
 	if err := writeState(state); err != nil {
-		logAuditEvent(getClientIP(r), "toggle-staging-unlock", fmt.Sprintf("Domain: %s - Failed to write state", payload.Domain), "error")
+		logAuditEvent(getClientIP(r), auditAction, fmt.Sprintf("Domain: %s - Failed to write state", domain), "error")
 		http.Error(w, "Failed to write state", http.StatusInternalServerError)
+		return false
+	}
+
+	logAuditEvent(getClientIP(r), auditAction, auditDetail, "success")
+	if successMsg != "" {
+		w.Write([]byte(successMsg))
+	}
+	return true
+}
+
+func decodePostJSON(w http.ResponseWriter, r *http.Request, dst interface{}) bool {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return false
+	}
+	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+func handleSitesToggleStagingUnlockAPI(w http.ResponseWriter, r *http.Request) {
+	var payload struct {
+		Domain   string `json:"domain"`
+		Unlocked bool   `json:"unlocked"`
+	}
+	if !decodePostJSON(w, r, &payload) {
+		return
+	}
+	detail := fmt.Sprintf("Domain: %s, Unlocked: %v", payload.Domain, payload.Unlocked)
+	if !updateSiteConfig(w, r, payload.Domain, "toggle-staging-unlock", detail, "", func(s *SiteConfig) {
+		s.StagingUnlocked = payload.Unlocked
+	}) {
 		return
 	}
 
@@ -1520,265 +1545,90 @@ func handleSitesToggleStagingUnlockAPI(w http.ResponseWriter, r *http.Request) {
 		apBin = "../agilepanel/ap.exe"
 	}
 
-	cmd := exec.Command(apBin, "sync")
-	if err := cmd.Run(); err != nil {
+	if err := exec.Command(apBin, "sync").Run(); err != nil {
 		log.Printf("Warning: ap sync failed: %v", err)
 	}
-
-	logAuditEvent(getClientIP(r), "toggle-staging-unlock", fmt.Sprintf("Domain: %s, Unlocked: %v", payload.Domain, payload.Unlocked), "success")
 	w.Write([]byte("Staging unlock state updated successfully"))
 }
 
 func handleSitesUpdateBackupIntervalAPI(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
 	var payload struct {
 		Domain   string `json:"domain"`
 		Interval string `json:"interval"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodePostJSON(w, r, &payload) {
 		return
 	}
-
-	if !isValidDomain(payload.Domain) {
-		http.Error(w, "Invalid domain format", http.StatusBadRequest)
-		return
-	}
-
-	state, err := readState()
-	if err != nil {
-		http.Error(w, "Failed to read state", http.StatusInternalServerError)
-		return
-	}
-
-	found := false
-	for i, s := range state.Sites {
-		if strings.EqualFold(s.Domain, payload.Domain) {
-			state.Sites[i].BackupInterval = payload.Interval
-			found = true
-			break
-		}
-	}
-	if !found {
-		http.Error(w, "Site not found", http.StatusNotFound)
-		return
-	}
-
-	if err := writeState(state); err != nil {
-		logAuditEvent(getClientIP(r), "update-backup-interval", fmt.Sprintf("Domain: %s - Failed to write state", payload.Domain), "error")
-		http.Error(w, "Failed to write state", http.StatusInternalServerError)
-		return
-	}
-
-	logAuditEvent(getClientIP(r), "update-backup-interval", fmt.Sprintf("Domain: %s, Interval: %s", payload.Domain, payload.Interval), "success")
-	w.Write([]byte("Backup interval updated successfully"))
+	detail := fmt.Sprintf("Domain: %s, Interval: %s", payload.Domain, payload.Interval)
+	updateSiteConfig(w, r, payload.Domain, "update-backup-interval", detail, "Backup interval updated successfully", func(s *SiteConfig) {
+		s.BackupInterval = payload.Interval
+	})
 }
 
 func handleSitesUpdateBackupDestinationAPI(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
 	var payload struct {
 		Domain      string `json:"domain"`
 		Destination string `json:"destination"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodePostJSON(w, r, &payload) {
 		return
 	}
-
-	if !isValidDomain(payload.Domain) {
-		http.Error(w, "Invalid domain format", http.StatusBadRequest)
-		return
-	}
-
 	if payload.Destination != "local" && payload.Destination != "s3" {
 		http.Error(w, "Invalid destination: must be 'local' or 's3'", http.StatusBadRequest)
 		return
 	}
-
-	state, err := readState()
-	if err != nil {
-		http.Error(w, "Failed to read state", http.StatusInternalServerError)
-		return
-	}
-
-	found := false
-	for i, s := range state.Sites {
-		if strings.EqualFold(s.Domain, payload.Domain) {
-			state.Sites[i].BackupDestination = payload.Destination
-			found = true
-			break
-		}
-	}
-	if !found {
-		http.Error(w, "Site not found", http.StatusNotFound)
-		return
-	}
-
-	if err := writeState(state); err != nil {
-		logAuditEvent(getClientIP(r), "update-backup-destination", fmt.Sprintf("Domain: %s - Failed to write state", payload.Domain), "error")
-		http.Error(w, "Failed to write state", http.StatusInternalServerError)
-		return
-	}
-
-	logAuditEvent(getClientIP(r), "update-backup-destination", fmt.Sprintf("Domain: %s, Destination: %s", payload.Domain, payload.Destination), "success")
-	w.Write([]byte("Backup destination updated successfully"))
+	detail := fmt.Sprintf("Domain: %s, Destination: %s", payload.Domain, payload.Destination)
+	updateSiteConfig(w, r, payload.Domain, "update-backup-destination", detail, "Backup destination updated successfully", func(s *SiteConfig) {
+		s.BackupDestination = payload.Destination
+	})
 }
 
 func handleSitesUpdateS3BackupVersionsAPI(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
 	var payload struct {
 		Domain   string `json:"domain"`
 		Versions int    `json:"versions"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodePostJSON(w, r, &payload) {
 		return
 	}
-
-	if !isValidDomain(payload.Domain) {
-		http.Error(w, "Invalid domain format", http.StatusBadRequest)
-		return
-	}
-
 	if payload.Versions < 1 || payload.Versions > 7 {
 		http.Error(w, "S3 backup version count must be between 1 and 7", http.StatusBadRequest)
 		return
 	}
-
-	state, err := readState()
-	if err != nil {
-		http.Error(w, "Failed to read state", http.StatusInternalServerError)
-		return
-	}
-
-	found := false
-	for i, s := range state.Sites {
-		if strings.EqualFold(s.Domain, payload.Domain) {
-			state.Sites[i].S3BackupVersions = payload.Versions
-			found = true
-			break
-		}
-	}
-	if !found {
-		http.Error(w, "Site not found", http.StatusNotFound)
-		return
-	}
-
-	if err := writeState(state); err != nil {
-		logAuditEvent(getClientIP(r), "update-s3-backup-versions", fmt.Sprintf("Domain: %s - Failed to write state", payload.Domain), "error")
-		http.Error(w, "Failed to write state", http.StatusInternalServerError)
-		return
-	}
-
-	logAuditEvent(getClientIP(r), "update-s3-backup-versions", fmt.Sprintf("Domain: %s, Versions: %d", payload.Domain, payload.Versions), "success")
-	w.Write([]byte("S3 backup versions updated successfully"))
+	detail := fmt.Sprintf("Domain: %s, Versions: %d", payload.Domain, payload.Versions)
+	updateSiteConfig(w, r, payload.Domain, "update-s3-backup-versions", detail, "S3 backup versions updated successfully", func(s *SiteConfig) {
+		s.S3BackupVersions = payload.Versions
+	})
 }
 
 func handleSitesUpdateDbCredentialsAPI(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
 	var payload struct {
 		Domain string `json:"domain"`
 		User   string `json:"db_user"`
 		Pass   string `json:"db_pass"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodePostJSON(w, r, &payload) {
 		return
 	}
-
-	if !isValidDomain(payload.Domain) {
-		http.Error(w, "Invalid domain format", http.StatusBadRequest)
-		return
-	}
-
-	state, err := readState()
-	if err != nil {
-		http.Error(w, "Failed to read state", http.StatusInternalServerError)
-		return
-	}
-
-	found := false
-	for i, s := range state.Sites {
-		if strings.EqualFold(s.Domain, payload.Domain) {
-			state.Sites[i].DatabaseUser = payload.User
-			state.Sites[i].DatabasePass = payload.Pass
-			found = true
-			break
-		}
-	}
-	if !found {
-		http.Error(w, "Site not found", http.StatusNotFound)
-		return
-	}
-
-	if err := writeState(state); err != nil {
-		logAuditEvent(getClientIP(r), "update-db-credentials", fmt.Sprintf("Domain: %s - Failed to write state", payload.Domain), "error")
-		http.Error(w, "Failed to write state", http.StatusInternalServerError)
-		return
-	}
-
-	logAuditEvent(getClientIP(r), "update-db-credentials", fmt.Sprintf("Domain: %s, User: %s", payload.Domain, payload.User), "success")
-	w.Write([]byte("Database credentials updated successfully"))
+	detail := fmt.Sprintf("Domain: %s, User: %s", payload.Domain, payload.User)
+	updateSiteConfig(w, r, payload.Domain, "update-db-credentials", detail, "Database credentials updated successfully", func(s *SiteConfig) {
+		s.DatabaseUser = payload.User
+		s.DatabasePass = payload.Pass
+	})
 }
 
 func handleSitesToggleS3EnabledAPI(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
 	var payload struct {
 		Domain  string `json:"domain"`
 		Enabled bool   `json:"enabled"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if !decodePostJSON(w, r, &payload) {
 		return
 	}
-
-	if !isValidDomain(payload.Domain) {
-		http.Error(w, "Invalid domain format", http.StatusBadRequest)
-		return
-	}
-
-	state, err := readState()
-	if err != nil {
-		http.Error(w, "Failed to read state", http.StatusInternalServerError)
-		return
-	}
-
-	found := false
-	for i, s := range state.Sites {
-		if strings.EqualFold(s.Domain, payload.Domain) {
-			state.Sites[i].S3Enabled = payload.Enabled
-			found = true
-			break
-		}
-	}
-	if !found {
-		http.Error(w, "Site not found", http.StatusNotFound)
-		return
-	}
-
-	if err := writeState(state); err != nil {
-		logAuditEvent(getClientIP(r), "toggle-s3-enabled", fmt.Sprintf("Domain: %s - Failed to write state", payload.Domain), "error")
-		http.Error(w, "Failed to write state", http.StatusInternalServerError)
-		return
-	}
-
-	logAuditEvent(getClientIP(r), "toggle-s3-enabled", fmt.Sprintf("Domain: %s, Enabled: %v", payload.Domain, payload.Enabled), "success")
-	w.Write([]byte("Site S3 enabled flag toggled successfully"))
+	detail := fmt.Sprintf("Domain: %s, Enabled: %v", payload.Domain, payload.Enabled)
+	updateSiteConfig(w, r, payload.Domain, "toggle-s3-enabled", detail, "Site S3 enabled flag toggled successfully", func(s *SiteConfig) {
+		s.S3Enabled = payload.Enabled
+	})
 }
 
 func handleSitesUpdatePHPAPI(w http.ResponseWriter, r *http.Request) {

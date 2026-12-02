@@ -1,9 +1,9 @@
 package main
 
 import (
+	"agilepanel-gui/web"
 	"compress/gzip"
 	"crypto/sha256"
-	"embed"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -13,9 +13,6 @@ import (
 	"strings"
 	"time"
 )
-
-//go:embed assets/*
-var assetsFS embed.FS
 
 type gzipResponseWriter struct {
 	io.Writer
@@ -55,9 +52,8 @@ func gzipMiddleware(next http.HandlerFunc) http.HandlerFunc {
 }
 
 // serveStatic reads files directly from the embedded resources FS with ETag caching support.
-func serveStatic(filename string, contentType string) http.HandlerFunc {
-	path := "assets/" + filename
-	data, err := assetsFS.ReadFile(path)
+func serveStatic(assetPath string, contentType string) http.HandlerFunc {
+	data, err := web.AssetsFS.ReadFile(assetPath)
 	var etag string
 	if err == nil {
 		h := sha256.Sum256(data)
@@ -67,7 +63,7 @@ func serveStatic(filename string, contentType string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			w.WriteHeader(http.StatusNotFound)
-			w.Write([]byte(fmt.Sprintf("%s not found", filename)))
+			w.Write([]byte(fmt.Sprintf("%s not found", assetPath)))
 			return
 		}
 
@@ -78,7 +74,7 @@ func serveStatic(filename string, contentType string) http.HandlerFunc {
 
 		w.Header().Set("Content-Type", contentType)
 		w.Header().Set("ETag", etag)
-		if filename == "index.html" {
+		if strings.HasSuffix(assetPath, "index.html") {
 			w.Header().Set("Cache-Control", "no-cache, must-revalidate")
 		} else {
 			w.Header().Set("Cache-Control", "public, max-age=3600, must-revalidate")
@@ -101,7 +97,7 @@ func securityHeadersMiddleware(next http.Handler) http.Handler {
 
 func main() {
 	if len(os.Args) > 1 && (os.Args[1] == "--version" || os.Args[1] == "-v") {
-		fmt.Println("1.1.8")
+		fmt.Println("1.1.9")
 		return
 	}
 	getCPU()
@@ -141,9 +137,9 @@ func main() {
 	runAutomatedBackupScheduler()
 
 	// Static Assets with Gzip compression
-	http.HandleFunc("/", gzipMiddleware(basicAuth(serveStatic("index.html", "text/html"))))
-	http.HandleFunc("/style.css", gzipMiddleware(serveStatic("style.css", "text/css")))
-	http.HandleFunc("/app.js", gzipMiddleware(serveStatic("app.js", "application/javascript")))
+	http.HandleFunc("/", gzipMiddleware(basicAuth(serveStatic("assets/index.html", "text/html"))))
+	http.HandleFunc("/style.css", gzipMiddleware(serveStatic("assets/css/style.css", "text/css")))
+	http.HandleFunc("/app.js", gzipMiddleware(serveStatic("assets/js/app.js", "application/javascript")))
 
 	// Authentication API Endpoints (Bypass secondary session check but require basic auth)
 	http.HandleFunc("/api/auth/status", gzipMiddleware(basicAuth(handleAuthStatusAPI)))

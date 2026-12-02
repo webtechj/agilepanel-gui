@@ -5,7 +5,7 @@
   <a href="https://github.com/webtechj/agilepanel-gui/tree/development"><img src="https://img.shields.io/badge/branch-development-f97316?logo=github&style=for-the-badge" alt="Development Branch" /></a>
   <img src="https://img.shields.io/badge/Go-1.24%2B-00ADD8?style=for-the-badge&logo=go" alt="Go Version" />
   <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-64748b?style=for-the-badge&logo=linux" alt="Platform" />
-  <img src="https://img.shields.io/badge/Security-SOC%20v1.1.8-10b981?style=for-the-badge&logo=shield" alt="SOC Security" />
+  <img src="https://img.shields.io/badge/Security-SOC%20v1.1.9-10b981?style=for-the-badge&logo=shield" alt="SOC Security" />
   <img src="https://img.shields.io/badge/SSL%2FTLS-ECDSA%20P--256-06b6d4?style=for-the-badge&logo=letsencrypt" alt="Automated SSL" />
   <img src="https://img.shields.io/badge/Telegram-Chatbot%20%26%20Alerts-229ED9?style=for-the-badge&logo=telegram" alt="Telegram Bot" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="License" /></a>
@@ -46,8 +46,11 @@ AgilePanel GUI has evolved from a simple monitoring dashboard into a full-scale 
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                        🚀 RECENT RELEASE MILESTONES                         │
 ├──────────────┬──────────────────────────────────────────────────────────────┤
+│ v1.1.9       │ 🏗️ Project Structure Cleanup, DOM Diffing & Polling Guard,   │
+│ (Latest)     │    API Handler Deduplication & Optimized Service Status Reuse│
+├──────────────┼──────────────────────────────────────────────────────────────┤
 │ v1.1.8       │ 🛡️ Comprehensive Security Hardening, Timing-Safe Auth & PIN, │
-│ (Latest)     │    CSRF/Origin Guard, Path Isolation, File Manager DOM Fix   │
+│              │    CSRF/Origin Guard, Path Isolation, File Manager DOM Fix   │
 ├──────────────┼──────────────────────────────────────────────────────────────┤
 │ v1.1.7       │ 🌐 Modernized Dashboard Glance, Websites UI/UX Overhaul,     │
 │              │    Zero-Downtime Multi-PHP Switcher, Sleek Management Cards  │
@@ -71,6 +74,12 @@ AgilePanel GUI has evolved from a simple monitoring dashboard into a full-scale 
 │              │    Historical Resource Graph Filters, S3 Backup Orchestrator │
 └──────────────┴──────────────────────────────────────────────────────────────┘
 ```
+
+### 🏗️ What's New in v1.1.9 — Project Restructure, UI Performance & API Refactoring
+* **Standard Go Project Layout**: Reorganized Go source files into `cmd/agilepanel-gui/` and embedded frontend assets into `web/assets/` (`css/`, `js/`), keeping the repository root clean.
+* **UI Polling & DOM Performance**: Added minimalist DOM element caching (`$el`) and diffed setters (`setText`, `setWidth`), visibility-aware polling throttling, and in-flight fetch guards to eliminate layout thrashing.
+* **API Handler Deduplication**: Consolidated site configuration updates and JSON POST decoding into shared helpers (`updateSiteConfig`, `decodePostJSON`) and reused service status lookups in `/api/status`.
+* **Repository Hygiene**: Hardened `.gitignore` against build outputs, environment files, certificates, and local state/log artifacts.
 
 ### 🛡️ What's New in v1.1.8 — Comprehensive Security Hardening & SOC Defense
 * **Timing-Safe Auth & PIN Verification**: Added dummy bcrypt comparisons against absent users and constant-time string comparisons to eliminate timing attack vectors across basic authentication and secondary lock PIN verification.
@@ -361,17 +370,17 @@ cd agilepanel-gui
 git checkout development
 
 # Build for current platform
-go build -o agilepanel-gui .
+go build -o agilepanel-gui ./cmd/agilepanel-gui
 
 # Or cross-compile for 64-bit Linux VPS
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o agilepanel-gui-linux-amd64 .
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o agilepanel-gui-linux-amd64 ./cmd/agilepanel-gui
 ```
 
 ### Running Locally (Development Mode)
 
 ```bash
 # Run with plain HTTP mode (bypasses SSL cert generation)
-go run . --no-ssl
+go run ./cmd/agilepanel-gui --no-ssl
 
 # Or specify a custom port
 AGILEPANEL_PORT=9000 go run .

@@ -101,14 +101,41 @@ function showToast(message, type = 'info') {
     }, 4000);
 }
 
+// Minimalist DOM element cache & diffed setters (prevents layout thrashing on polling)
+const _elCache = Object.create(null);
+function $el(id) {
+    let el = _elCache[id];
+    if (!el || !el.isConnected) {
+        el = document.getElementById(id);
+        if (el) _elCache[id] = el;
+    }
+    return el;
+}
+
+function setText(id, value) {
+    const el = $el(id);
+    if (!el) return;
+    const str = String(value);
+    if (el.textContent !== str) el.textContent = str;
+}
+
+function setWidth(id, pct) {
+    const el = $el(id);
+    if (!el) return;
+    const w = `${pct}%`;
+    if (el.style.width !== w) el.style.width = w;
+}
+
 // Tab and visibility tracking for resource optimization
 let currentActiveTab = 'dashboard';
-let isDocumentVisible = true;
+let isDocumentVisible = !document.hidden;
 let lastStatusFetchTime = 0;
+let isStatusFetching = false;
+let isMetricsFetching = false;
 
 document.addEventListener('visibilitychange', () => {
     isDocumentVisible = !document.hidden;
-    if (isDocumentVisible && currentActiveTab === 'dashboard') {
+    if (isDocumentVisible && currentActiveTab === 'dashboard' && (Date.now() - lastStatusFetchTime) >= 2000) {
         loadStatus();
     }
 });
@@ -116,6 +143,9 @@ document.addEventListener('visibilitychange', () => {
 // Tab management
 function switchTab(tabId) {
     currentActiveTab = tabId;
+    if (window.location.hash !== `#${tabId}`) {
+        history.replaceState(null, '', `#${tabId}`);
+    }
 
     // Close sidebar on mobile
     closeSidebar();
@@ -288,12 +318,13 @@ function formatSystemLoad(loadAvg, cores = 1) {
 
 // Fetch and render system health telemetry
 async function loadStatus() {
-    if (!isDocumentVisible) return;
+    if (!isDocumentVisible || isStatusFetching) return;
     const now = Date.now();
     if (currentActiveTab !== 'dashboard' && (now - lastStatusFetchTime) < 30000) {
         return;
     }
     lastStatusFetchTime = now;
+    isStatusFetching = true;
 
     try {
         const res = await fetch('/api/status');
@@ -301,129 +332,86 @@ async function loadStatus() {
         const data = await res.json();
 
         // 1. Render Warning Banner if admin credentials are default
-        const banner = document.getElementById('auth-warning');
-        if (data.global && !data.global.has_credentials) {
-            banner.classList.remove('hidden');
-        } else {
-            banner.classList.add('hidden');
+        const banner = $el('auth-warning');
+        if (banner) {
+            banner.classList.toggle('hidden', !(data.global && !data.global.has_credentials));
         }
 
         // Header user and server identity
         if (data.global && data.global.admin_user) {
-            const adminUserEl = document.getElementById('header-admin-user');
-            if (adminUserEl) adminUserEl.innerText = data.global.admin_user;
+            setText('header-admin-user', data.global.admin_user);
         }
 
         currentServerIP = data.serverIP || window.location.hostname;
-        const serverIpEl = document.getElementById('header-server-ip');
-        if (serverIpEl) {
-            serverIpEl.innerText = `Server IP: ${currentServerIP}`;
-        }
-        const serverOsEl = document.getElementById('header-server-os');
-        if (serverOsEl) {
-            serverOsEl.innerText = data.osInfo || (data.hostname ? `${data.hostname}` : 'Linux');
-        }
-        const serverHostEl = document.getElementById('server-hostname');
-        if (serverHostEl) {
-            serverHostEl.innerText = data.hostname || window.location.hostname;
-        }
+        setText('header-server-ip', `Server IP: ${currentServerIP}`);
+        setText('header-server-os', data.osInfo || (data.hostname ? `${data.hostname}` : 'Linux'));
+        setText('server-hostname', data.hostname || window.location.hostname);
 
         // 2. CPU & System Pressure
-        document.getElementById('metric-cpu').innerText = `${data.cpu.toFixed(1)}%`;
-        document.getElementById('progress-cpu').style.width = `${Math.min(data.cpu, 100)}%`;
+        setText('metric-cpu', `${data.cpu.toFixed(1)}%`);
+        setWidth('progress-cpu', Math.min(data.cpu, 100));
         const loadInfo = formatSystemLoad(data.loadAvg, data.cpuCores);
-        const cpuSub = document.getElementById('metric-cpu-sub');
+        const cpuSub = $el('metric-cpu-sub');
         if (cpuSub) {
-            cpuSub.innerText = loadInfo.summary;
+            setText('metric-cpu-sub', loadInfo.summary);
             cpuSub.title = `Raw UNIX Load: ${loadInfo.rawLoadStr} · Capacity Saturation: ${loadInfo.pct}%`;
         }
 
         // 3. RAM
         if (data.ram) {
-            document.getElementById('metric-ram').innerText = `${formatGB(data.ram.used)} / ${formatGB(data.ram.total)} GB`;
-            document.getElementById('progress-ram').style.width = `${data.ram.pct}%`;
-            const ramSub = document.getElementById('metric-ram-sub');
-            if (ramSub) {
-                ramSub.innerText = `${data.ram.pct.toFixed(0)}% consumed (${formatGB(data.ram.total - data.ram.used)} GB free)`;
-            }
+            setText('metric-ram', `${formatGB(data.ram.used)} / ${formatGB(data.ram.total)} GB`);
+            setWidth('progress-ram', data.ram.pct);
+            setText('metric-ram-sub', `${data.ram.pct.toFixed(0)}% consumed (${formatGB(data.ram.total - data.ram.used)} GB free)`);
         }
 
         // 4. Disk
         if (data.disk) {
-            document.getElementById('metric-disk').innerText = `${formatGB(data.disk.used)} / ${formatGB(data.disk.total)} GB`;
-            document.getElementById('progress-disk').style.width = `${data.disk.pct}%`;
-            const diskSub = document.getElementById('metric-disk-sub');
-            if (diskSub) {
-                diskSub.innerText = `${formatGB(data.disk.total - data.disk.used)} GB free (${data.disk.pct.toFixed(0)}% used)`;
-            }
+            setText('metric-disk', `${formatGB(data.disk.used)} / ${formatGB(data.disk.total)} GB`);
+            setWidth('progress-disk', data.disk.pct);
+            setText('metric-disk-sub', `${formatGB(data.disk.total - data.disk.used)} GB free (${data.disk.pct.toFixed(0)}% used)`);
         }
 
         // 4b. Network Bandwidth Telemetry
         if (data.bandwidth) {
             const bw = data.bandwidth;
-            const bwEl = document.getElementById('metric-bandwidth');
-            if (bwEl) {
-                bwEl.innerText = `⬇ ${bw.rx_speed_str || '0 B/s'} · ⬆ ${bw.tx_speed_str || '0 B/s'}`;
-            }
-            const bwSub = document.getElementById('metric-bandwidth-sub');
-            if (bwSub) {
-                bwSub.innerText = `Total: ${(bw.total_gb || 0).toFixed(2)} GB (${(bw.total_rx_gb || 0).toFixed(2)} GB In · ${(bw.total_tx_gb || 0).toFixed(2)} GB Out)`;
-            }
-            const bwBar = document.getElementById('progress-bandwidth');
-            if (bwBar) {
-                const totalSpeedBps = (bw.rx_speed_bps || 0) + (bw.tx_speed_bps || 0);
-                const pct = Math.min(Math.max((totalSpeedBps / (10 * 1024 * 1024)) * 100, 4), 100);
-                bwBar.style.width = `${pct}%`;
-            }
+            setText('metric-bandwidth', `⬇ ${bw.rx_speed_str || '0 B/s'} · ⬆ ${bw.tx_speed_str || '0 B/s'}`);
+            setText('metric-bandwidth-sub', `Total: ${(bw.total_gb || 0).toFixed(2)} GB (${(bw.total_rx_gb || 0).toFixed(2)} GB In · ${(bw.total_tx_gb || 0).toFixed(2)} GB Out)`);
+            const totalSpeedBps = (bw.rx_speed_bps || 0) + (bw.tx_speed_bps || 0);
+            const pct = Math.min(Math.max((totalSpeedBps / (10 * 1024 * 1024)) * 100, 4), 100);
+            setWidth('progress-bandwidth', pct);
 
             // Dashboard detailed telemetry widget
-            const rxRateEl = document.getElementById('dash-bw-rx-rate');
-            if (rxRateEl) rxRateEl.innerText = bw.rx_speed_str || '0 B/s';
-            const txRateEl = document.getElementById('dash-bw-tx-rate');
-            if (txRateEl) txRateEl.innerText = bw.tx_speed_str || '0 B/s';
-            const rxTotalEl = document.getElementById('dash-bw-rx-total');
-            if (rxTotalEl) rxTotalEl.innerText = `${(bw.total_rx_gb || 0).toFixed(2)} GB`;
-            const txTotalEl = document.getElementById('dash-bw-tx-total');
-            if (txTotalEl) txTotalEl.innerText = `${(bw.total_tx_gb || 0).toFixed(2)} GB`;
-            const totalRateEl = document.getElementById('dash-bw-total-rate');
-            if (totalRateEl) totalRateEl.innerText = bw.total_rate_str || '0 B/s';
-            const ifaceBadge = document.getElementById('dash-net-iface-badge');
-            if (ifaceBadge && bw.interface) ifaceBadge.innerText = bw.interface;
-            const bwSockets = document.getElementById('dash-bw-sockets');
-            if (bwSockets) bwSockets.innerText = `${data.tcpConns || 0} TCP`;
+            setText('dash-bw-rx-rate', bw.rx_speed_str || '0 B/s');
+            setText('dash-bw-tx-rate', bw.tx_speed_str || '0 B/s');
+            setText('dash-bw-rx-total', `${(bw.total_rx_gb || 0).toFixed(2)} GB`);
+            setText('dash-bw-tx-total', `${(bw.total_tx_gb || 0).toFixed(2)} GB`);
+            setText('dash-bw-total-rate', bw.total_rate_str || '0 B/s');
+            if (bw.interface) setText('dash-net-iface-badge', bw.interface);
+            setText('dash-bw-sockets', `${data.tcpConns || 0} TCP`);
         }
 
         // 5. Total Websites breakdown
-        document.getElementById('metric-sites').innerText = data.siteCount;
+        setText('metric-sites', data.siteCount);
         const wpStr = data.wpCount === 1 ? '1 WordPress' : `${data.wpCount} WordPress`;
         const htmlStr = data.htmlCount === 1 ? '1 HTML' : `${data.htmlCount} HTML`;
         const laravelStr = data.laravelCount === 1 ? '1 Laravel' : `${data.laravelCount} Laravel`;
         const phpStr = data.phpCount === 1 ? '1 PHP' : `${data.phpCount} PHP`;
-        document.getElementById('metric-sites-breakdown').innerText = `${wpStr} · ${htmlStr} · ${laravelStr} · ${phpStr}`;
+        setText('metric-sites-breakdown', `${wpStr} · ${htmlStr} · ${laravelStr} · ${phpStr}`);
 
         // 6. Uptime, load, sockets, version
-        document.getElementById('server-uptime').innerText = data.uptime || 'N/A';
-        document.getElementById('server-sockets').innerText = `${data.tcpConns || 0} active sockets`;
-        const serverLoadEl = document.getElementById('server-load');
-        if (serverLoadEl) {
+        setText('server-uptime', data.uptime || 'N/A');
+        setText('server-sockets', `${data.tcpConns || 0} active sockets`);
+        const serverLoadEl = $el('server-load');
+        if (serverLoadEl && serverLoadEl.innerHTML !== loadInfo.html) {
             serverLoadEl.innerHTML = loadInfo.html;
         }
-        const loadBadgeEl = document.getElementById('stat-badge-load');
+        const loadBadgeEl = $el('stat-badge-load');
         if (loadBadgeEl) {
             loadBadgeEl.setAttribute('data-tooltip', `System Load: ${loadInfo.status} (${loadInfo.pct}% of ${loadInfo.coresStr}). Traffic trend is ${loadInfo.trendText.toLowerCase()} (${loadInfo.rawLoadStr}).`);
         }
-        const apVersionEl = document.getElementById('ap-version');
-        if (apVersionEl) {
-            let ver = (data.apVersion || '').trim();
-            if (ver.toLowerCase().startsWith('v')) {
-                ver = ver.substring(1);
-            }
-            if (!ver || ver === 'unknown' || ver === 'N/A') {
-                apVersionEl.innerText = 'Unknown';
-            } else {
-                apVersionEl.innerText = `v${ver}`;
-            }
-        }
+        let ver = (data.apVersion || '').trim();
+        if (ver.toLowerCase().startsWith('v')) ver = ver.substring(1);
+        setText('ap-version', (!ver || ver === 'unknown' || ver === 'N/A') ? 'Unknown' : `v${ver}`);
 
         // 7. Top Processes table
         const processBody = document.getElementById('processes-table-body');
@@ -581,6 +569,8 @@ async function loadStatus() {
 
     } catch (err) {
         console.error("Error loadStatus:", err);
+    } finally {
+        isStatusFetching = false;
     }
 }
 
@@ -2932,6 +2922,8 @@ let currentGraphRange = 'today';
 let metricsHistoryData = null;
 
 async function loadMetricsHistory() {
+    if (!isDocumentVisible || isMetricsFetching) return;
+    isMetricsFetching = true;
     try {
         const res = await fetch('/api/metrics/history');
         if (!res.ok) throw new Error("Metrics history error");
@@ -2939,6 +2931,8 @@ async function loadMetricsHistory() {
         renderResourceGraphs();
     } catch (err) {
         console.error("Failed to load metrics history:", err);
+    } finally {
+        isMetricsFetching = false;
     }
 }
 
@@ -3403,6 +3397,11 @@ function runManageAction(action) {
 
 // Initializer
 document.addEventListener("DOMContentLoaded", () => {
+    const initialHash = window.location.hash.replace('#', '');
+    if (initialHash && document.getElementById(`tab-${initialHash}`)) {
+        switchTab(initialHash);
+    }
+
     checkGuiAuthStatus().then(() => {
         if (!guiAuthStatus.enabled || guiAuthStatus.authenticated) {
             loadStatus();
@@ -3411,6 +3410,33 @@ document.addEventListener("DOMContentLoaded", () => {
             loadAdminAuthBadge();
             setInterval(loadStatus, 4000);
             setInterval(loadMetricsHistory, 60000);
+        }
+    });
+
+    // Global keyboard shortcuts: Escape closes modals/menus/sidebar, Ctrl/Cmd+S saves in editor
+    document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+            const editorModal = $el('editor-modal');
+            if (editorModal && editorModal.classList.contains('open')) {
+                e.preventDefault();
+                if (typeof saveEditorContent === 'function') saveEditorContent();
+            }
+            return;
+        }
+        if (e.key === 'Escape') {
+            const ctxMenu = $el('file-context-menu');
+            if (ctxMenu && ctxMenu.style.display === 'block') {
+                ctxMenu.style.display = 'none';
+                return;
+            }
+            const openModals = document.querySelectorAll('.modal-overlay.open');
+            if (openModals.length > 0) {
+                const topModal = openModals[openModals.length - 1];
+                if (topModal.id === 'setup-auth-modal' || topModal.id === 'login-auth-modal') return;
+                topModal.classList.remove('open');
+                return;
+            }
+            if (typeof closeSidebar === 'function') closeSidebar();
         }
     });
 
@@ -4673,7 +4699,7 @@ async function loadAdminAuthBadge() {
                 badge.style.borderColor = "rgba(239, 68, 68, 0.3)";
                 if (warningBanner) warningBanner.classList.remove('hidden');
             } else {
-                badge.innerText = `Active: ${escapeHTML(data.admin_user || 'admin')}`;
+                badge.textContent = `Active: ${data.admin_user || 'admin'}`;
                 badge.style.background = "rgba(16, 185, 129, 0.15)";
                 badge.style.color = "#34d399";
                 badge.style.borderColor = "rgba(16, 185, 129, 0.3)";
