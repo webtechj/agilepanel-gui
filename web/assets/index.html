@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AgilePanel GUI Dashboard</title>
-    <link rel="stylesheet" href="/style.css?v=8">
+    <link rel="stylesheet" href="/style.css?v=11">
 </head>
 <body>
     <div class="app-container">
@@ -1074,13 +1074,13 @@
                         </div>
                         <div class="management-card" data-tooltip="Optimize database buffers, persist swap, and configure thread-level processor allocations.">
                             <h3>Hardware Optimizer</h3>
-                            <p>Tunes Swap partition, configures database buffers (30% RAM), and optimises core pools.</p>
+                            <p>Tunes Swap partition, configures database buffers (30% RAM), and optimizes core pools.</p>
                             <button class="btn btn-primary" onclick="triggerAction('server-tune', [])">Run Optimizer</button>
                         </div>
                         <div class="management-card" data-tooltip="Clean up system log files, caching directories, and old backup ZIPs when disk space exceeds 80% capacity.">
                             <h3>Disk Space Cleanup</h3>
                             <p>Purges redundant log files, expired cache contents, and legacy backups to reclaim disk storage.</p>
-                            <button class="btn btn-primary" onclick="triggerDiskCleanup()">Clean Disk Space</button>
+                            <button class="btn btn-primary" onclick="triggerDiskCleanup(this)">Clean Disk Space</button>
                         </div>
                         <div class="management-card" data-tooltip="Purge Redis memory cache and gracefully reload PHP-FPM to reset OPcache bytecode without dropping HTTP connections.">
                             <h3>Purge Redis & OPcache</h3>
@@ -1132,7 +1132,7 @@
                         <div class="management-card">
                             <h3>Upgrade OS Packages</h3>
                             <p>Upgrades core Linux dependencies and synchronizes all backend modules.</p>
-                            <button class="btn btn-danger" onclick="triggerAction('upgrade', [])">Upgrade OS Package</button>
+                            <button class="btn btn-danger" onclick="triggerAction('upgrade', [])">Upgrade OS Packages</button>
                         </div>
                     </div>
                 </div>
@@ -1166,7 +1166,7 @@
                     <h2>Remote S3 Cloud Storage Credentials</h2>
                     <p class="section-desc">Configure S3-compatible cloud storage settings (e.g. AWS S3, Cloudflare R2, MinIO, B2) to sync automated backups securely offsite. <em>Tooltips show description hints for help.</em></p>
                     <form id="s3-settings-form" onsubmit="saveS3Settings(event)">
-                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.25rem;">
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem;">
                             <div class="form-group" data-tooltip="The HTTP/HTTPS endpoint of your S3 compatible cloud provider (e.g. https://s3.us-east-1.amazonaws.com)">
                                 <label for="s3-endpoint">S3 Endpoint URL</label>
                                 <input type="url" id="s3-endpoint" placeholder="https://s3.amazonaws.com" required>
@@ -1892,7 +1892,7 @@
                     <div class="form-group" style="margin-top: 1rem;">
                         <label for="admin-auth-pass">New Password</label>
                         <div style="position: relative;">
-                            <input type="password" id="admin-auth-pass" required placeholder="Minimum 8 characters" minlength="8" autocomplete="new-password" oninput="checkAuthPasswordStrength(this.value)">
+                            <input type="password" id="admin-auth-pass" required placeholder="Minimum 8 characters" minlength="8" autocomplete="new-password" oninput="checkAuthPasswordStrength(this.value)" style="width: 100%; box-sizing: border-box; padding-right: 2.5rem;">
                             <button type="button" class="btn-toggle-eye" onclick="togglePasswordVisibility('admin-auth-pass', this)" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: transparent; border: none; color: #94a3b8; cursor: pointer;">👁️</button>
                         </div>
                         <div id="auth-password-strength" style="margin-top: 0.4rem; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.1); overflow: hidden;">
@@ -1903,7 +1903,7 @@
                     <div class="form-group" style="margin-top: 1rem;">
                         <label for="admin-auth-pass-confirm">Confirm New Password</label>
                         <div style="position: relative;">
-                            <input type="password" id="admin-auth-pass-confirm" required placeholder="Re-enter password" minlength="8" autocomplete="new-password">
+                            <input type="password" id="admin-auth-pass-confirm" required placeholder="Re-enter password" minlength="8" autocomplete="new-password" style="width: 100%; box-sizing: border-box; padding-right: 2.5rem;">
                             <button type="button" class="btn-toggle-eye" onclick="togglePasswordVisibility('admin-auth-pass-confirm', this)" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: transparent; border: none; color: #94a3b8; cursor: pointer;">👁️</button>
                         </div>
                     </div>
@@ -2074,6 +2074,35 @@
         </div>
     </div>
 
-    <script src="/app.js?v=9"></script>
+    <!-- Modal: Unified Glassmorphic Dialog (Alert / Confirm / Prompt) -->
+    <div id="app-dialog-modal" class="modal-overlay app-dialog-overlay" role="dialog" aria-modal="true" aria-labelledby="app-dialog-title" aria-describedby="app-dialog-message">
+        <div id="app-dialog-card" class="modal-card app-dialog-card variant-primary">
+            <div class="app-dialog-header">
+                <div id="app-dialog-icon" class="app-dialog-icon" aria-hidden="true">ℹ️</div>
+                <div class="app-dialog-titles">
+                    <h2 id="app-dialog-title">Confirm Action</h2>
+                    <span id="app-dialog-badge" class="app-dialog-badge hidden"></span>
+                </div>
+                <button type="button" class="close-btn" aria-label="Close dialog" onclick="closeAppDialog(null)">&times;</button>
+            </div>
+            <div class="app-dialog-body">
+                <p id="app-dialog-message" class="app-dialog-message"></p>
+                <div id="app-dialog-details" class="app-dialog-details hidden">
+                    <ul id="app-dialog-details-list"></ul>
+                </div>
+                <div id="app-dialog-input-wrap" class="app-dialog-input-wrap hidden">
+                    <label id="app-dialog-input-label" for="app-dialog-input"></label>
+                    <input type="text" id="app-dialog-input" autocomplete="off" spellcheck="false">
+                    <div id="app-dialog-error" class="app-dialog-error hidden" role="alert"></div>
+                </div>
+            </div>
+            <div class="app-dialog-footer">
+                <button type="button" id="app-dialog-cancel-btn" class="btn btn-secondary" onclick="closeAppDialog(null)">Cancel</button>
+                <button type="button" id="app-dialog-confirm-btn" class="btn btn-primary" onclick="submitAppDialog()">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/app.js?v=12"></script>
 </body>
 </html>

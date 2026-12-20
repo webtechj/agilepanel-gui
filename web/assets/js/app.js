@@ -110,6 +110,214 @@ function showToast(message, type = 'info') {
     }, 4000);
 }
 
+// ----------------------------------------------------
+// UNIFIED GLASSMORPHIC DIALOG SYSTEM (Alert / Confirm / Prompt)
+// ----------------------------------------------------
+let _appDialogState = null;
+
+function _initAppDialogListeners() {
+    const modal = document.getElementById('app-dialog-modal');
+    const input = document.getElementById('app-dialog-input');
+    if (!modal || modal.dataset.dialogInit) return;
+    modal.dataset.dialogInit = '1';
+
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) {
+            closeAppDialog(null);
+        }
+    });
+
+    if (input) {
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                submitAppDialog();
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                closeAppDialog(null);
+            }
+        });
+        input.addEventListener('input', () => {
+            const errEl = document.getElementById('app-dialog-error');
+            if (errEl && !errEl.classList.contains('hidden')) {
+                errEl.classList.add('hidden');
+                errEl.textContent = '';
+            }
+            input.classList.remove('is-invalid');
+        });
+    }
+}
+
+function openAppDialog(options = {}) {
+    const modal = document.getElementById('app-dialog-modal');
+    if (!modal) {
+        if (options.mode === 'prompt') return Promise.resolve(window.prompt(options.message || '', options.defaultValue || ''));
+        if (options.mode === 'confirm') return Promise.resolve(window.confirm(options.message || ''));
+        window.alert(options.message || '');
+        return Promise.resolve(true);
+    }
+    _initAppDialogListeners();
+
+    if (_appDialogState && typeof _appDialogState.resolve === 'function') {
+        _appDialogState.resolve(options.mode === 'confirm' ? false : null);
+    }
+
+    const mode = options.mode || 'alert';
+    const variant = options.variant || 'primary';
+    const card = document.getElementById('app-dialog-card');
+    const iconEl = document.getElementById('app-dialog-icon');
+    const titleEl = document.getElementById('app-dialog-title');
+    const badgeEl = document.getElementById('app-dialog-badge');
+    const msgEl = document.getElementById('app-dialog-message');
+    const detailsEl = document.getElementById('app-dialog-details');
+    const detailsList = document.getElementById('app-dialog-details-list');
+    const inputWrap = document.getElementById('app-dialog-input-wrap');
+    const inputLabel = document.getElementById('app-dialog-input-label');
+    const inputEl = document.getElementById('app-dialog-input');
+    const errEl = document.getElementById('app-dialog-error');
+    const cancelBtn = document.getElementById('app-dialog-cancel-btn');
+    const confirmBtn = document.getElementById('app-dialog-confirm-btn');
+
+    const defaultIcons = {
+        primary: 'ℹ️',
+        info: 'ℹ️',
+        success: '✅',
+        warning: '⚠️',
+        danger: '🗑️'
+    };
+
+    card.className = `modal-card app-dialog-card variant-${variant}`;
+    iconEl.textContent = options.icon || defaultIcons[variant] || 'ℹ️';
+    titleEl.textContent = options.title || (mode === 'confirm' ? 'Confirm Action' : mode === 'prompt' ? 'Enter Value' : 'Notice');
+
+    if (options.badge) {
+        badgeEl.textContent = options.badge;
+        badgeEl.classList.remove('hidden');
+    } else {
+        badgeEl.classList.add('hidden');
+    }
+
+    msgEl.textContent = options.message || '';
+
+    if (Array.isArray(options.details) && options.details.length > 0) {
+        detailsList.innerHTML = '';
+        options.details.forEach(item => {
+            const li = document.createElement('li');
+            li.textContent = item;
+            detailsList.appendChild(li);
+        });
+        detailsEl.classList.remove('hidden');
+    } else {
+        detailsEl.classList.add('hidden');
+    }
+
+    if (mode === 'prompt') {
+        inputWrap.classList.remove('hidden');
+        inputLabel.textContent = options.inputLabel || 'Value';
+        inputEl.value = options.defaultValue || '';
+        inputEl.placeholder = options.placeholder || '';
+        inputEl.classList.remove('is-invalid');
+        errEl.classList.add('hidden');
+        errEl.textContent = '';
+    } else {
+        inputWrap.classList.add('hidden');
+    }
+
+    cancelBtn.textContent = options.cancelText || 'Cancel';
+    cancelBtn.classList.toggle('hidden', mode === 'alert');
+
+    const btnClassMap = {
+        danger: 'btn btn-danger',
+        warning: 'btn btn-warning',
+        success: 'btn btn-success',
+        primary: 'btn btn-primary',
+        info: 'btn btn-primary'
+    };
+    confirmBtn.className = btnClassMap[variant] || 'btn btn-primary';
+    confirmBtn.textContent = options.confirmText || (mode === 'alert' ? 'OK' : 'Confirm');
+
+    return new Promise((resolve) => {
+        _appDialogState = {
+            mode,
+            validate: options.validate || null,
+            trim: options.trim !== false,
+            resolve
+        };
+        modal.classList.add('open');
+
+        requestAnimationFrame(() => {
+            if (mode === 'prompt') {
+                inputEl.focus();
+                if (options.selectStem && inputEl.value.includes('.')) {
+                    const dotIdx = inputEl.value.lastIndexOf('.');
+                    inputEl.setSelectionRange(0, dotIdx > 0 ? dotIdx : inputEl.value.length);
+                } else {
+                    inputEl.select();
+                }
+            } else {
+                confirmBtn.focus();
+            }
+        });
+    });
+}
+
+function submitAppDialog() {
+    if (!_appDialogState) return;
+    const { mode, validate, trim, resolve } = _appDialogState;
+    if (mode === 'prompt') {
+        const inputEl = document.getElementById('app-dialog-input');
+        const errEl = document.getElementById('app-dialog-error');
+        const card = document.getElementById('app-dialog-card');
+        const val = trim ? inputEl.value.trim() : inputEl.value;
+        if (typeof validate === 'function') {
+            const errMsg = validate(val);
+            if (errMsg) {
+                errEl.textContent = errMsg;
+                errEl.classList.remove('hidden');
+                inputEl.classList.add('is-invalid');
+                card.classList.remove('shake');
+                void card.offsetWidth;
+                card.classList.add('shake');
+                inputEl.focus();
+                return;
+            }
+        }
+        document.getElementById('app-dialog-modal').classList.remove('open');
+        _appDialogState = null;
+        resolve(val);
+        return;
+    }
+
+    document.getElementById('app-dialog-modal').classList.remove('open');
+    _appDialogState = null;
+    resolve(true);
+}
+
+function closeAppDialog(result) {
+    if (!_appDialogState) {
+        const modal = document.getElementById('app-dialog-modal');
+        if (modal) modal.classList.remove('open');
+        return;
+    }
+    const { mode, resolve } = _appDialogState;
+    document.getElementById('app-dialog-modal').classList.remove('open');
+    _appDialogState = null;
+    resolve(mode === 'confirm' ? false : result);
+}
+
+function uiAlert(message, options = {}) {
+    return openAppDialog({ ...options, mode: 'alert', message });
+}
+
+function uiConfirm(message, options = {}) {
+    return openAppDialog({ ...options, mode: 'confirm', message });
+}
+
+function uiPrompt(message, options = {}) {
+    return openAppDialog({ ...options, mode: 'prompt', message });
+}
+
 // Minimalist DOM element cache & diffed setters (prevents layout thrashing on polling)
 const _elCache = Object.create(null);
 function $el(id) {
@@ -1700,9 +1908,22 @@ function updateRowSelectionStyles() {
 async function batchDeleteSelected() {
     if (selectedFiles.size === 0) return;
     const count = selectedFiles.size;
-    if (!confirm(`Are you sure you want to permanently delete all ${count} selected item(s)?`)) {
-        return;
-    }
+    const previewNames = Array.from(selectedFiles).slice(0, 5);
+    if (count > 5) previewNames.push(`...and ${count - 5} more`);
+
+    const confirmed = await uiConfirm(
+        `You are about to permanently delete ${count} selected item(s) from ${fileCurrentDomain}.`,
+        {
+            title: 'Delete Selected Items',
+            badge: 'Irreversible Action',
+            variant: 'danger',
+            icon: '🗑️',
+            details: previewNames,
+            confirmText: `Delete ${count} Item${count === 1 ? '' : 's'}`,
+            cancelText: 'Cancel'
+        }
+    );
+    if (!confirmed) return;
 
     const paths = Array.from(selectedFiles).map(name => {
         return fileCurrentPath ? `${fileCurrentPath}/${name}` : name;
@@ -1764,11 +1985,34 @@ function refreshFiles() {
 }
 
 // File actions
+function _validateEntryName(val, label) {
+    if (!val) return `${label} cannot be empty.`;
+    if (val === '.' || val === '..') return `${label} cannot be '.' or '..'.`;
+    if (val.includes('/') || val.includes('\\')) return `${label} cannot contain path separators (/ or \\).`;
+    if (val.includes('\0')) return `${label} contains invalid characters.`;
+    return null;
+}
+
 async function openNewFileModal() {
-    if (!fileCurrentDomain) return alert("Select website context first!");
-    const name = prompt("Enter new file name (e.g. info.php):");
+    if (!fileCurrentDomain) {
+        showToast("Please select a website context first.", "warning");
+        return;
+    }
+    const name = await uiPrompt(
+        `Create a new empty file inside ${fileCurrentPath ? '/' + fileCurrentPath : 'webroot'}.`,
+        {
+            title: 'Create New File',
+            badge: fileCurrentDomain,
+            variant: 'primary',
+            icon: '📄',
+            inputLabel: 'File name',
+            placeholder: 'e.g. info.php, notes.txt',
+            confirmText: 'Create File',
+            validate: (v) => _validateEntryName(v, 'File name')
+        }
+    );
     if (!name) return;
-    
+
     try {
         const res = await fetch('/api/files/create', {
             method: 'POST',
@@ -1781,17 +2025,33 @@ async function openNewFileModal() {
             })
         });
         if (!res.ok) throw new Error(await res.text());
+        showToast(`Created file '${name}'`, "success");
         loadFiles();
     } catch (err) {
-        alert("Failed to create file: " + err.message);
+        showToast("Failed to create file: " + err.message, "error");
     }
 }
 
 async function openNewFolderModal() {
-    if (!fileCurrentDomain) return alert("Select website context first!");
-    const name = prompt("Enter new folder name (e.g. assets):");
+    if (!fileCurrentDomain) {
+        showToast("Please select a website context first.", "warning");
+        return;
+    }
+    const name = await uiPrompt(
+        `Create a new directory inside ${fileCurrentPath ? '/' + fileCurrentPath : 'webroot'}.`,
+        {
+            title: 'Create New Folder',
+            badge: fileCurrentDomain,
+            variant: 'primary',
+            icon: '📁',
+            inputLabel: 'Folder name',
+            placeholder: 'e.g. assets, uploads',
+            confirmText: 'Create Folder',
+            validate: (v) => _validateEntryName(v, 'Folder name')
+        }
+    );
     if (!name) return;
-    
+
     try {
         const res = await fetch('/api/files/create', {
             method: 'POST',
@@ -1804,9 +2064,10 @@ async function openNewFolderModal() {
             })
         });
         if (!res.ok) throw new Error(await res.text());
+        showToast(`Created folder '${name}'`, "success");
         loadFiles();
     } catch (err) {
-        alert("Failed to create folder: " + err.message);
+        showToast("Failed to create folder: " + err.message, "error");
     }
 }
 
@@ -1849,7 +2110,10 @@ function initFileDropZone() {
 }
 
 function triggerFileUpload() {
-    if (!fileCurrentDomain) return alert("Select website context first!");
+    if (!fileCurrentDomain) {
+        showToast("Please select a website context first.", "warning");
+        return;
+    }
     document.getElementById('file-upload-input').click();
 }
 
@@ -1923,21 +2187,34 @@ async function handleFileUploadSelected() {
 }
 
 async function deleteFileConfirm(path, name) {
-    if (confirm(`Are you sure you want to permanently delete '${name}'?`)) {
-        try {
-            const res = await fetch('/api/files/delete', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    domain: fileCurrentDomain,
-                    path: path
-                })
-            });
-            if (!res.ok) throw new Error(await res.text());
-            loadFiles();
-        } catch (err) {
-            alert("Delete failed: " + err.message);
+    const confirmed = await uiConfirm(
+        `Are you sure you want to permanently delete '${name}'?`,
+        {
+            title: 'Delete Item',
+            badge: fileCurrentDomain || 'File Manager',
+            variant: 'danger',
+            icon: '🗑️',
+            details: [`Target path: ${path}`, 'This action cannot be undone.'],
+            confirmText: 'Delete Permanently',
+            cancelText: 'Cancel'
         }
+    );
+    if (!confirmed) return;
+
+    try {
+        const res = await fetch('/api/files/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                domain: fileCurrentDomain,
+                path: path
+            })
+        });
+        if (!res.ok) throw new Error(await res.text());
+        showToast(`Deleted '${name}'`, "success");
+        loadFiles();
+    } catch (err) {
+        showToast("Delete failed: " + err.message, "error");
     }
 }
 
@@ -1947,7 +2224,7 @@ async function openFileEditor(name) {
     const fullPath = `/var/www/${fileCurrentDomain}/${editorFilePath}`;
     
     try {
-        const res = await fetch(`/api/files/read?domain=${fileCurrentDomain}&path=${editorFilePath}`);
+        const res = await fetch(`/api/files/read?domain=${encodeURIComponent(fileCurrentDomain)}&path=${encodeURIComponent(editorFilePath)}`);
         if (!res.ok) throw new Error(await res.text());
         const data = await res.text();
 
@@ -2009,7 +2286,7 @@ async function openFileEditor(name) {
         updateLineNumbers();
         
         // Reset scroll position to top
-        newContentArea.scrollTop = 0;
+        contentArea.scrollTop = 0;
         document.getElementById('editor-line-numbers').scrollTop = 0;
         document.getElementById('editor-stat-status').innerText = 'Ready';
         document.getElementById('editor-stat-status').style.color = '#38bdf8';
@@ -2017,7 +2294,7 @@ async function openFileEditor(name) {
         // Hide find-replace bar on open
         toggleEditorSearch(false);
     } catch (err) {
-        alert("Failed to load file contents: " + err.message);
+        showToast("Failed to load file contents: " + err.message, "error");
     }
 }
 
@@ -2051,6 +2328,29 @@ function closeEditorModal() {
 
 // Global key events for full screen editor, modals, and file explorer navigation
 window.addEventListener('keydown', (e) => {
+    const appDialogModal = document.getElementById('app-dialog-modal');
+    if (appDialogModal && appDialogModal.classList.contains('open')) {
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            closeAppDialog(null);
+        }
+        return;
+    }
+
+    const adminAuthModal = document.getElementById('admin-auth-modal');
+    if (adminAuthModal && adminAuthModal.classList.contains('open') && e.key === 'Escape') {
+        e.preventDefault();
+        closeAdminAuthModal();
+        return;
+    }
+
+    const networkTestModal = document.getElementById('network-test-modal');
+    if (networkTestModal && networkTestModal.classList.contains('open') && e.key === 'Escape') {
+        e.preventDefault();
+        closeNetworkTestModal();
+        return;
+    }
+
     const editorModal = document.getElementById('editor-modal');
     const isEditorOpen = editorModal && editorModal.classList.contains('open');
 
@@ -2150,7 +2450,7 @@ async function saveEditorContent() {
     } catch (err) {
         statusText.innerText = 'Error saving';
         statusText.style.color = '#ef4444';
-        alert("Failed to save changes: " + err.message);
+        showToast("Failed to save changes: " + err.message, "error");
     }
 }
 
@@ -3860,7 +4160,20 @@ async function duplicateFilePrompt(oldPath, oldName) {
     const ext = oldName.includes('.') ? '.' + oldName.split('.').pop() : '';
     const base = oldName.includes('.') ? oldName.substring(0, oldName.lastIndexOf('.')) : oldName;
     const defaultNewName = `${base}-copy${ext}`;
-    const newName = prompt(`Duplicate '${oldName}' as:`, defaultNewName);
+    const newName = await uiPrompt(
+        `Create a duplicate copy of '${oldName}' in the same directory.`,
+        {
+            title: 'Duplicate Item',
+            badge: fileCurrentDomain,
+            variant: 'primary',
+            icon: '📋',
+            inputLabel: 'New name',
+            defaultValue: defaultNewName,
+            selectStem: true,
+            confirmText: 'Duplicate',
+            validate: (v) => _validateEntryName(v, 'New name')
+        }
+    );
     if (!newName) return;
 
     const parts = oldPath.split('/');
@@ -3886,7 +4199,24 @@ async function duplicateFilePrompt(oldPath, oldName) {
 }
 
 async function copyFilePrompt(oldPath, oldName) {
-    const dest = prompt(`Copy '${oldName}' to path (relative to webroot):`, oldPath);
+    const dest = await uiPrompt(
+        `Enter the destination path relative to the webroot for '${oldName}'.`,
+        {
+            title: 'Copy To Path',
+            badge: fileCurrentDomain,
+            variant: 'primary',
+            icon: '📑',
+            inputLabel: 'Destination path',
+            defaultValue: oldPath,
+            confirmText: 'Copy Item',
+            validate: (v) => {
+                if (!v) return 'Destination path cannot be empty.';
+                if (v === oldPath) return 'Destination must be different from the source path.';
+                if (v.includes('\0') || v.includes('..')) return 'Invalid destination path.';
+                return null;
+            }
+        }
+    );
     if (!dest || dest === oldPath) return;
 
     try {
@@ -3951,7 +4281,7 @@ function adjustEditorFontSize(delta) {
 async function downloadFileContent(name) {
     const relPath = fileCurrentPath ? `${fileCurrentPath}/${name}` : name;
     try {
-        const res = await fetch(`/api/files/read?domain=${fileCurrentDomain}&path=${relPath}`);
+        const res = await fetch(`/api/files/read?domain=${encodeURIComponent(fileCurrentDomain)}&path=${encodeURIComponent(relPath)}`);
         if (!res.ok) throw new Error(await res.text());
         const blob = await res.blob();
         const url = window.URL.createObjectURL(blob);
@@ -3963,12 +4293,25 @@ async function downloadFileContent(name) {
         document.body.removeChild(a);
         window.URL.revokeObjectURL(url);
     } catch (err) {
-        alert("Download failed: " + err.message);
+        showToast("Download failed: " + err.message, "error");
     }
 }
 
 async function renameFilePrompt(oldPath, oldName) {
-    const newName = prompt(`Rename '${oldName}' to:`, oldName);
+    const newName = await uiPrompt(
+        `Enter a new name for '${oldName}'.`,
+        {
+            title: 'Rename Item',
+            badge: fileCurrentDomain,
+            variant: 'primary',
+            icon: '✏️',
+            inputLabel: 'New name',
+            defaultValue: oldName,
+            selectStem: true,
+            confirmText: 'Rename',
+            validate: (v) => _validateEntryName(v, 'New name')
+        }
+    );
     if (!newName || newName === oldName) return;
     
     const parts = oldPath.split('/');
@@ -3986,9 +4329,10 @@ async function renameFilePrompt(oldPath, oldName) {
             })
         });
         if (!res.ok) throw new Error(await res.text());
+        showToast(`Renamed '${oldName}' to '${newName}'`, "success");
         loadFiles();
     } catch (err) {
-        alert("Rename failed: " + err.message);
+        showToast("Rename failed: " + err.message, "error");
     }
 }
 
@@ -4003,10 +4347,10 @@ async function zipFileOrFolder(filePath) {
             })
         });
         if (!res.ok) throw new Error(await res.text());
-        alert("Compressed successfully!");
+        showToast("Compressed successfully!", "success");
         loadFiles();
     } catch (err) {
-        alert("Compression failed: " + err.message);
+        showToast("Compression failed: " + err.message, "error");
     }
 }
 
@@ -4021,14 +4365,19 @@ async function unzipFile(filePath) {
             })
         });
         if (!res.ok) throw new Error(await res.text());
-        alert("Extracted successfully!");
+        showToast("Extracted successfully!", "success");
         loadFiles();
     } catch (err) {
-        alert("Extraction failed: " + err.message);
+        showToast("Extraction failed: " + err.message, "error");
     }
 }
 
-async function triggerDiskCleanup() {
+async function triggerDiskCleanup(btn) {
+    const origText = btn ? btn.innerText : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerText = 'Checking disk...';
+    }
     try {
         const res = await fetch('/api/status');
         if (!res.ok) throw new Error("Could not retrieve system disk status.");
@@ -4036,18 +4385,45 @@ async function triggerDiskCleanup() {
         
         if (data.disk && data.disk.pct !== undefined) {
             const pct = data.disk.pct;
-            if (pct < 80.0) {
-                alert(`Clean up is not required. Disk usage is under 80% (current usage: ${pct.toFixed(1)}%).`);
-            } else {
-                if (confirm(`Disk usage is currently at ${pct.toFixed(1)}% (exceeding 80% threshold).\n\nProceeding will clear system logs, package cache, temp files, and expired backups older than 3 days.\n\nAre you sure you want to run this cleanup?`)) {
-                    triggerAction('server-clean', []);
+            const isCritical = pct >= 80.0;
+            if (btn) {
+                btn.disabled = false;
+                btn.innerText = origText;
+            }
+            const confirmed = await uiConfirm(
+                isCritical
+                    ? `Disk usage is currently at ${pct.toFixed(1)}% (exceeding the 80% threshold).`
+                    : `Disk usage is currently healthy at ${pct.toFixed(1)}% (below the 80% threshold). You can still run a safe cleanup if you want to reclaim space.`,
+                {
+                    title: 'Disk Space Cleanup',
+                    badge: isCritical ? `${pct.toFixed(1)}% Used • Recommended` : `${pct.toFixed(1)}% Used • Optional`,
+                    variant: isCritical ? 'warning' : 'primary',
+                    icon: '🧹',
+                    details: [
+                        'Clears redundant system logs and package caches',
+                        'Removes temporary files',
+                        'Prunes expired backups older than 3 days'
+                    ],
+                    confirmText: 'Run Cleanup',
+                    cancelText: 'Cancel'
                 }
+            );
+            if (confirmed) {
+                triggerAction('server-clean', []);
             }
         } else {
             throw new Error("Disk usage percentage unavailable.");
         }
     } catch (err) {
-        alert("Cleanup check failed: " + err.message);
+        if (btn) {
+            btn.disabled = false;
+            btn.innerText = origText;
+        }
+        uiAlert("Could not verify disk usage: " + err.message, {
+            title: 'Cleanup Check Failed',
+            variant: 'danger',
+            icon: '⚠️'
+        });
     }
 }
 
@@ -4797,12 +5173,12 @@ function openAdminAuthModal() {
         })
         .catch(() => {});
 
-    modal.classList.add('active');
+    modal.classList.add('open');
 }
 
 function closeAdminAuthModal() {
     const modal = document.getElementById('admin-auth-modal');
-    if (modal) modal.classList.remove('active');
+    if (modal) modal.classList.remove('open');
 }
 
 function togglePasswordVisibility(inputId, btn) {
@@ -4917,13 +5293,13 @@ async function saveAdminAuth(e) {
 function openNetworkTestModal() {
     const modal = document.getElementById('network-test-modal');
     if (!modal) return;
-    modal.classList.add('active');
+    modal.classList.add('open');
     runNetworkTest();
 }
 
 function closeNetworkTestModal() {
     const modal = document.getElementById('network-test-modal');
-    if (modal) modal.classList.remove('active');
+    if (modal) modal.classList.remove('open');
 }
 
 async function runNetworkTest() {
@@ -4953,13 +5329,13 @@ async function runNetworkTest() {
 
                 if (item.ok) {
                     okCount++;
-                    statusBadge = `<span class="badge" style="background:rgba(16,185,129,0.15); color:#34d399; border:1px solid rgba(16,185,129,0.3);">🟢 Reachable</span>`;
+                    statusBadge = `<span class="badge" style="white-space:nowrap; background:rgba(16,185,129,0.15); color:#34d399; border:1px solid rgba(16,185,129,0.3);">🟢 Reachable</span>`;
                     const latClass = item.latency_ms < 150 ? 'badge-latency-good' : (item.latency_ms < 500 ? 'badge-latency-warn' : 'badge-latency-err');
-                    latencyBadge = `<span class="badge-latency ${latClass}">⚡ ${item.latency_ms} ms</span>`;
+                    latencyBadge = `<span class="badge-latency ${latClass}" style="white-space:nowrap;">⚡ ${item.latency_ms} ms</span>`;
                 } else {
                     failCount++;
-                    statusBadge = `<span class="badge" style="background:rgba(239,68,68,0.15); color:#f87171; border:1px solid rgba(239,68,68,0.3);">🔴 Blocked / Error</span>`;
-                    latencyBadge = `<span class="badge-latency badge-latency-err" title="${escapeHTML(item.message || '')}">Timeout</span>`;
+                    statusBadge = `<span class="badge" style="white-space:nowrap; background:rgba(239,68,68,0.15); color:#f87171; border:1px solid rgba(239,68,68,0.3);">🔴 Blocked / Error</span>`;
+                    latencyBadge = `<span class="badge-latency badge-latency-err" style="white-space:nowrap;" title="${escapeHTML(item.message || '')}">Timeout</span>`;
                 }
 
                 tr.innerHTML = `
