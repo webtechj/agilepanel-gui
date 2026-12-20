@@ -497,6 +497,42 @@ func handleFileDeleteAPI(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("Deleted successfully"))
 }
 
+func saveUploadedFile(ip, domain, relPath, filename string, src io.Reader) bool {
+	safeFilename := filepath.Base(filename)
+	if safeFilename == "." || safeFilename == "/" || strings.Contains(filename, "..") || strings.Contains(safeFilename, "..") {
+		logAuditEvent(ip, "file-upload", fmt.Sprintf("Invalid filename attempt: %s", filename), "denied")
+		return false
+	}
+	targetPath := filepath.Join(relPath, safeFilename)
+	fullPath, err := validateFilePath(domain, targetPath)
+	if err != nil {
+		logAuditEvent(ip, "file-upload", fmt.Sprintf("Path validation failed: %v", err), "denied")
+		return false
+	}
+
+	out, err := os.Create(fullPath)
+	if err != nil {
+		logAuditEvent(ip, "file-upload", fmt.Sprintf("Create destination failed: %v", err), "error")
+		return false
+	}
+
+	_, err = io.Copy(out, src)
+	out.Close()
+	if err != nil {
+		logAuditEvent(ip, "file-upload", fmt.Sprintf("Save file failed: %v", err), "error")
+		return false
+	}
+
+	if err := scanFileForViruses(fullPath); err != nil {
+		os.Remove(fullPath)
+		logAuditEvent(ip, "file-upload", fmt.Sprintf("Virus scan block: %s (%v)", safeFilename, err), "blocked")
+		return false
+	}
+
+	logAuditEvent(ip, "file-upload", fmt.Sprintf("Successfully uploaded %s to %s", safeFilename, domain), "success")
+	return true
+}
+
 func handleFileUploadAPI(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -522,10 +558,7 @@ func handleFileUploadAPI(w http.ResponseWriter, r *http.Request) {
 		uploadedCount := 0
 		for {
 			part, err := mr.NextPart()
-			if err == io.EOF {
-				break
-			}
-			if err != nil {
+			if err == io.EOF || err != nil {
 				break
 			}
 			formName := part.FormName()
@@ -546,44 +579,11 @@ func handleFileUploadAPI(w http.ResponseWriter, r *http.Request) {
 					http.Error(w, "Domain parameter required", http.StatusBadRequest)
 					return
 				}
-				safeFilename := filepath.Base(filename)
-				if safeFilename == "." || safeFilename == "/" || strings.Contains(filename, "..") || strings.Contains(safeFilename, "..") {
-					logAuditEvent(ip, "file-upload", fmt.Sprintf("Invalid filename attempt: %s", filename), "denied")
-					part.Close()
-					continue
-				}
-				targetPath := filepath.Join(relPath, safeFilename)
-				fullPath, err := validateFilePath(domain, targetPath)
-				if err != nil {
-					logAuditEvent(ip, "file-upload", fmt.Sprintf("Path validation failed: %v", err), "denied")
-					part.Close()
-					continue
-				}
-
-				out, err := os.Create(fullPath)
-				if err != nil {
-					logAuditEvent(ip, "file-upload", fmt.Sprintf("Create destination failed: %v", err), "error")
-					part.Close()
-					continue
-				}
-
-				_, err = io.Copy(out, part)
-				out.Close()
+				ok := saveUploadedFile(ip, domain, relPath, filename, part)
 				part.Close()
-
-				if err != nil {
-					logAuditEvent(ip, "file-upload", fmt.Sprintf("Save file failed: %v", err), "error")
-					continue
+				if ok {
+					uploadedCount++
 				}
-
-				if err := scanFileForViruses(fullPath); err != nil {
-					os.Remove(fullPath)
-					logAuditEvent(ip, "file-upload", fmt.Sprintf("Virus scan block: %s (%v)", safeFilename, err), "blocked")
-					continue
-				}
-
-				logAuditEvent(ip, "file-upload", fmt.Sprintf("Successfully uploaded %s to %s", safeFilename, domain), "success")
-				uploadedCount++
 			} else {
 				part.Close()
 			}
@@ -616,38 +616,8 @@ func handleFileUploadAPI(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			continue
 		}
-		safeFilename := filepath.Base(header.Filename)
-		if safeFilename == "." || safeFilename == "/" || strings.Contains(header.Filename, "..") || strings.Contains(safeFilename, "..") {
-			logAuditEvent(ip, "file-upload", fmt.Sprintf("Invalid filename attempt: %s", header.Filename), "denied")
-			file.Close()
-			continue
-		}
-		targetPath := filepath.Join(relPath, safeFilename)
-		fullPath, err := validateFilePath(domain, targetPath)
-		if err != nil {
-			logAuditEvent(ip, "file-upload", fmt.Sprintf("Path validation failed: %v", err), "denied")
-			file.Close()
-			continue
-		}
-		out, err := os.Create(fullPath)
-		if err != nil {
-			logAuditEvent(ip, "file-upload", fmt.Sprintf("Create destination failed: %v", err), "error")
-			file.Close()
-			continue
-		}
-		_, err = io.Copy(out, file)
-		out.Close()
+		saveUploadedFile(ip, domain, relPath, header.Filename, file)
 		file.Close()
-		if err != nil {
-			logAuditEvent(ip, "file-upload", fmt.Sprintf("Save file failed: %v", err), "error")
-			continue
-		}
-		if err := scanFileForViruses(fullPath); err != nil {
-			os.Remove(fullPath)
-			logAuditEvent(ip, "file-upload", fmt.Sprintf("Virus scan block: %s (%v)", safeFilename, err), "blocked")
-			continue
-		}
-		logAuditEvent(ip, "file-upload", fmt.Sprintf("Successfully uploaded %s to %s", safeFilename, domain), "success")
 	}
 	w.Write([]byte("File(s) uploaded successfully"))
 }

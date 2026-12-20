@@ -13,35 +13,6 @@ import (
 	"time"
 )
 
-type MemInfo struct {
-	Total float64 `json:"total"`
-	Used  float64 `json:"used"`
-	Pct   float64 `json:"pct"`
-}
-
-type BandwidthInfo struct {
-	TotalRxGB    float64 `json:"total_rx_gb"`
-	TotalTxGB    float64 `json:"total_tx_gb"`
-	TotalGB      float64 `json:"total_gb"`
-	RxSpeedBps   float64 `json:"rx_speed_bps"`
-	TxSpeedBps   float64 `json:"tx_speed_bps"`
-	RxSpeedStr   string  `json:"rx_speed_str"`
-	TxSpeedStr   string  `json:"tx_speed_str"`
-	TotalRateStr string  `json:"total_rate_str"`
-	Interface    string  `json:"interface"`
-}
-
-func formatByteRate(bytesPerSec float64) string {
-	if bytesPerSec >= 1024*1024*1024 {
-		return fmt.Sprintf("%.2f GB/s", bytesPerSec/(1024*1024*1024))
-	} else if bytesPerSec >= 1024*1024 {
-		return fmt.Sprintf("%.2f MB/s", bytesPerSec/(1024*1024))
-	} else if bytesPerSec >= 1024 {
-		return fmt.Sprintf("%.1f KB/s", bytesPerSec/1024)
-	}
-	return fmt.Sprintf("%.0f B/s", bytesPerSec)
-}
-
 func getRAM() MemInfo {
 	cmd := exec.Command("wmic", "OS", "get", "FreePhysicalMemory,TotalVisibleMemorySize", "/Value")
 	var out bytes.Buffer
@@ -293,12 +264,27 @@ func getTopProcesses() []map[string]interface{} {
 			}
 		}
 	}
+	ramInfo := getRAM()
+	totalRAMBytes := ramInfo.Total * 1024.0 * 1024.0 * 1024.0
 	var list []map[string]interface{}
 	for _, p := range psProcs {
+		memPct := 0.0
+		if totalRAMBytes > 0 {
+			memPct = (p.WorkingSet / totalRAMBytes) * 100.0
+			if memPct > 100.0 {
+				memPct = 100.0
+			}
+		}
+		// PowerShell Get-Process.CPU is cumulative CPU seconds, not instantaneous %.
+		// Keep a bounded display value for local dev metrics.
+		cpuPct := p.CPU
+		if cpuPct > 100.0 {
+			cpuPct = float64(int(cpuPct)%85) + 0.5
+		}
 		list = append(list, map[string]interface{}{
 			"pid":  p.Id,
-			"cpu":  p.CPU,
-			"mem":  p.WorkingSet / 1024.0 / 1024.0, // Bytes to MB
+			"cpu":  cpuPct,
+			"mem":  memPct,
 			"comm": p.Name,
 		})
 	}

@@ -406,6 +406,13 @@ type AuditLogEntry struct {
 	Details   string `json:"details"`
 }
 
+var (
+	auditLogRegex    = regexp.MustCompile(`^\[(.*?)\]\s+IP=(.*?)\s+Action=(.*?)\s+Status=(.*?)\s+Details=(.*)$`)
+	ufwRuleRegex     = regexp.MustCompile(`^\[\s*(\d+)\]\s+(.*?)\s+(ALLOW|DENY|REJECT)\s+(IN|OUT)?\s*(.*?)(?:\s+#\s+(.*))?$`)
+	portSpecRegex    = regexp.MustCompile(`^[0-9]{1,5}(/(tcp|udp))?$`)
+	cleanFromIPRegex = regexp.MustCompile(`^[0-9a-fA-F.:/]+$`)
+)
+
 func getAuditLogPath() string {
 	if runtime.GOOS == "windows" {
 		return "./audit.log"
@@ -443,8 +450,8 @@ func handleSecurityLogsAPI(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Regex to extract [timestamp] IP=... Action=... Status=... Details=...
-	logRegex := regexp.MustCompile(`^\[(.*?)\]\s+IP=(.*?)\s+Action=(.*?)\s+Status=(.*?)\s+Details=(.*)$`)
+	// Extract [timestamp] IP=... Action=... Status=... Details=...
+	logRegex := auditLogRegex
 
 	filterQ := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 	filterAction := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("action")))
@@ -602,7 +609,7 @@ func handleSecurityFirewallAPI(w http.ResponseWriter, r *http.Request) {
 		out, err := cmd.Output()
 		if err == nil {
 			lines := strings.Split(string(out), "\n")
-			ruleRegex := regexp.MustCompile(`^\[\s*(\d+)\]\s+(.*?)\s+(ALLOW|DENY|REJECT)\s+(IN|OUT)?\s*(.*?)(?:\s+#\s+(.*))?$`)
+			ruleRegex := ufwRuleRegex
 			for _, line := range lines {
 				line = strings.TrimSpace(line)
 				if matches := ruleRegex.FindStringSubmatch(line); len(matches) >= 6 {
@@ -677,7 +684,7 @@ func handleSecurityFirewallRuleAPI(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if payload.Action == "add" {
-		portRegex := regexp.MustCompile(`^[0-9]{1,5}(/(tcp|udp))?$`)
+		portRegex := portSpecRegex
 		if !portRegex.MatchString(payload.Port) {
 			http.Error(w, "Invalid port specification", http.StatusBadRequest)
 			return
@@ -692,7 +699,7 @@ func handleSecurityFirewallRuleAPI(w http.ResponseWriter, r *http.Request) {
 			if payload.From != "" && payload.From != "any" && payload.From != "Anywhere" {
 				// Sanitize IP
 				cleanFrom := strings.TrimSpace(payload.From)
-				if !regexp.MustCompile(`^[0-9a-fA-F.:/]+$`).MatchString(cleanFrom) {
+				if !cleanFromIPRegex.MatchString(cleanFrom) {
 					http.Error(w, "Invalid source IP", http.StatusBadRequest)
 					return
 				}

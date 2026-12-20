@@ -231,8 +231,10 @@ func startDualProtocolServer(addr string, mainHandler http.Handler, certFile, ke
 			target := "https://" + host + r.RequestURI
 			http.Redirect(w, r, target, http.StatusMovedPermanently)
 		}),
-		ReadTimeout:  10 * time.Second,
-		WriteTimeout: 10 * time.Second,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       30 * time.Second,
 	}
 
 	go func() {

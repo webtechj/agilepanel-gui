@@ -75,6 +75,8 @@ function showToast(message, type = 'info') {
         container = document.createElement('div');
         container.id = 'toast-container';
         container.className = 'toast-container';
+        container.setAttribute('role', 'status');
+        container.setAttribute('aria-live', 'polite');
         document.body.appendChild(container);
     }
     const toast = document.createElement('div');
@@ -86,7 +88,14 @@ function showToast(message, type = 'info') {
     else if (type === 'error') icon = '❌';
     else if (type === 'warning') icon = '⚠️';
     
-    toast.innerHTML = `<span class="toast-icon">${icon}</span><span class="toast-message">${message}</span>`;
+    const iconSpan = document.createElement('span');
+    iconSpan.className = 'toast-icon';
+    iconSpan.textContent = icon;
+    const msgSpan = document.createElement('span');
+    msgSpan.className = 'toast-message';
+    msgSpan.textContent = String(message ?? '');
+    toast.appendChild(iconSpan);
+    toast.appendChild(msgSpan);
     container.appendChild(toast);
     
     // Auto dismiss after 4 seconds
@@ -207,25 +216,17 @@ let currentServerIP = "";
 
 function copyServerIP() {
     const ip = currentServerIP || window.location.hostname;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(ip).then(() => {
-            showToast(`Server IP copied: ${ip}`, 'success');
-        }).catch(() => {
-            fallbackCopy(ip);
-        });
-    } else {
-        fallbackCopy(ip);
-    }
+    copyTextToClipboard(ip, `Server IP copied: ${ip}`);
 }
 
-function fallbackCopy(text) {
+function fallbackCopy(text, message) {
     const el = document.createElement('textarea');
     el.value = text;
     document.body.appendChild(el);
     el.select();
     document.execCommand('copy');
     document.body.removeChild(el);
-    showToast(`Server IP copied: ${text}`, 'success');
+    showToast(message || 'Copied to clipboard', 'success');
 }
 
 function refreshDashboardTelemetry() {
@@ -347,9 +348,19 @@ async function loadStatus() {
         setText('header-server-os', data.osInfo || (data.hostname ? `${data.hostname}` : 'Linux'));
         setText('server-hostname', data.hostname || window.location.hostname);
 
+        // Helper for threshold-based progress bar color
+        const setBarThreshold = (id, pct, defaultBg) => {
+            const el = $el(id);
+            if (!el) return;
+            if (pct >= 90) el.style.background = 'linear-gradient(90deg, #ef4444, #dc2626)';
+            else if (pct >= 75) el.style.background = 'linear-gradient(90deg, #f59e0b, #d97706)';
+            else el.style.background = defaultBg || '';
+        };
+
         // 2. CPU & System Pressure
         setText('metric-cpu', `${data.cpu.toFixed(1)}%`);
         setWidth('progress-cpu', Math.min(data.cpu, 100));
+        setBarThreshold('progress-cpu', data.cpu);
         const loadInfo = formatSystemLoad(data.loadAvg, data.cpuCores);
         const cpuSub = $el('metric-cpu-sub');
         if (cpuSub) {
@@ -361,6 +372,7 @@ async function loadStatus() {
         if (data.ram) {
             setText('metric-ram', `${formatGB(data.ram.used)} / ${formatGB(data.ram.total)} GB`);
             setWidth('progress-ram', data.ram.pct);
+            setBarThreshold('progress-ram', data.ram.pct);
             setText('metric-ram-sub', `${data.ram.pct.toFixed(0)}% consumed (${formatGB(data.ram.total - data.ram.used)} GB free)`);
         }
 
@@ -368,6 +380,7 @@ async function loadStatus() {
         if (data.disk) {
             setText('metric-disk', `${formatGB(data.disk.used)} / ${formatGB(data.disk.total)} GB`);
             setWidth('progress-disk', data.disk.pct);
+            setBarThreshold('progress-disk', data.disk.pct);
             setText('metric-disk-sub', `${formatGB(data.disk.total - data.disk.used)} GB free (${data.disk.pct.toFixed(0)}% used)`);
         }
 
@@ -537,26 +550,26 @@ async function loadStatus() {
                         new Date(s.last_backup_time).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 
                         'No backups';
                     const lockBadge = s.is_locked ? 
-                        `<span class="badge-lock" style="font-size:0.75rem;">🔒 Protected</span>` : 
-                        `<span class="badge-lock" style="background:rgba(16,185,129,0.1); color:#34d399; border:none; font-size:0.75rem;">🟢 Active</span>`;
+                        `<span class="badge-lock" style="font-size:0.75rem; white-space:nowrap;">🔒 Protected</span>` : 
+                        `<span class="badge-lock" style="background:rgba(16,185,129,0.1); color:#34d399; border:none; font-size:0.75rem; white-space:nowrap;">🟢 Active</span>`;
                     
                     tr.innerHTML = `
                         <td>
                             <div style="display:flex; flex-direction:column; gap:0.15rem;">
-                                <a href="http://${escapeHTML(s.domain)}" target="_blank" style="color:#60a5fa; font-weight:700; text-decoration:none; display:inline-flex; align-items:center; gap:0.35rem; font-size:0.9rem;">
+                                <a href="http://${escapeHTML(s.domain)}" target="_blank" style="color:#60a5fa; font-weight:700; text-decoration:none; display:inline-flex; align-items:center; gap:0.35rem; font-size:0.9rem; white-space:nowrap;">
                                     ${getSiteTypeIcon(s.type)} ${escapeHTML(s.domain)} <span style="font-size:0.75rem; opacity:0.7;">↗</span>
                                 </a>
                                 <span style="font-size:0.72rem; color:var(--text-dim); font-family:var(--font-mono);">${escapeHTML(s.public_dir || ('/var/www/' + s.domain))}</span>
                             </div>
                         </td>
-                        <td><span class="badge-lock" style="background:rgba(99,102,241,0.12); color:#a5b4fc; border:none; text-transform:uppercase; font-size:0.75rem;">${escapeHTML(s.type)}</span></td>
-                        <td><code style="font-size:0.8rem; background:rgba(0,0,0,0.25); padding:0.2rem 0.45rem; border-radius:4px; border:1px solid var(--glass-border); color:#38bdf8;">PHP ${escapeHTML(s.php_version || '8.3')}</code></td>
-                        <td><code style="font-size:0.8rem; color:var(--text-muted);">${escapeHTML(s.system_user || ('wp_' + s.domain.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 16)))}</code></td>
-                        <td>${lockBadge}</td>
-                        <td style="font-size:0.8rem; color:var(--text-muted);">${escapeHTML(backupText)}</td>
-                        <td style="text-align:right;">
-                            <button class="btn btn-secondary btn-sm" onclick="switchTab('sites')" title="Open Websites management page" style="padding:0.35rem 0.75rem; font-size:0.75rem; gap:0.3rem;">
-                                Manage in Websites ➔
+                        <td style="white-space:nowrap;"><span class="badge-lock" style="background:rgba(99,102,241,0.12); color:#a5b4fc; border:none; text-transform:uppercase; font-size:0.75rem; white-space:nowrap;">${escapeHTML(s.type)}</span></td>
+                        <td style="white-space:nowrap;"><code style="font-size:0.8rem; background:rgba(0,0,0,0.25); padding:0.2rem 0.45rem; border-radius:4px; border:1px solid var(--glass-border); color:#38bdf8; white-space:nowrap;">PHP ${escapeHTML(s.php_version || '8.3')}</code></td>
+                        <td style="white-space:nowrap;"><code style="font-size:0.8rem; color:var(--text-muted);">${escapeHTML(s.system_user || ('wp_' + s.domain.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 16)))}</code></td>
+                        <td style="white-space:nowrap;">${lockBadge}</td>
+                        <td style="font-size:0.8rem; color:var(--text-muted); white-space:nowrap;">${escapeHTML(backupText)}</td>
+                        <td style="text-align:right; white-space:nowrap;">
+                            <button class="btn btn-secondary btn-sm" onclick="switchTab('sites')" title="Open Websites management page" style="padding:0.35rem 0.75rem; font-size:0.75rem; gap:0.3rem; white-space:nowrap;">
+                                Manage ➔
                             </button>
                         </td>
                     `;
@@ -597,14 +610,15 @@ function getSiteTypeIcon(type) {
 
 function copyTextToClipboard(text, message) {
     if (!text) return;
+    const msg = message || 'Copied to clipboard';
     if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(() => {
-            showToast(message || `Copied to clipboard`, 'success');
+            showToast(msg, 'success');
         }).catch(() => {
-            prompt("Copy to clipboard: Ctrl+C, Enter", text);
+            fallbackCopy(text, msg);
         });
     } else {
-        prompt("Copy to clipboard: Ctrl+C, Enter", text);
+        fallbackCopy(text, msg);
     }
 }
 
@@ -787,7 +801,9 @@ function renderSitesTable(sites) {
                             ${site.files_backup_time ? `<span>💾 Files: ${escapeHTML(site.files_backup_time)}</span>` : ''}
                             ${site.db_backup_time ? `<span>🗄️ DB: ${escapeHTML(site.db_backup_time)}</span>` : ''}
                         </div>
-                    ` : '<span style="font-size:0.7rem; color:var(--text-dim);">No backups yet</span>'}
+                    ` : (site.last_backup_time && !site.last_backup_time.startsWith('0001') ?
+                        `<span style="font-size:0.7rem; color:var(--text-muted); font-family:var(--font-mono);">Last: ${escapeHTML(new Date(site.last_backup_time).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}</span>` :
+                        '<span style="font-size:0.7rem; color:var(--text-dim);">No backups yet</span>')}
                 </div>
             </td>
             <td>
@@ -1268,10 +1284,23 @@ let selectedFiles = new Set();
 let fileCurrentPage = 1;
 const filePageSize = 100;
 
+let _fmSitesCache = null;
+let _fmSitesCacheTime = 0;
+let _filesAbortController = null;
+let _renderedPageFiles = [];
+
 async function initFileManagerContexts() {
     try {
-        const res = await fetch('/api/sites');
-        const sites = await res.json();
+        const now = Date.now();
+        let sites;
+        if (_fmSitesCache && (now - _fmSitesCacheTime) < 15000) {
+            sites = _fmSitesCache;
+        } else {
+            const res = await fetch('/api/sites');
+            sites = await res.json();
+            _fmSitesCache = sites;
+            _fmSitesCacheTime = now;
+        }
 
         const select = document.getElementById('file-site-select');
         select.innerHTML = '<option value="">Select a website context...</option>';
@@ -1365,7 +1394,13 @@ async function loadFiles() {
     renderFileBreadcrumbs();
 
     try {
-        const res = await fetch(`/api/files/list?domain=${fileCurrentDomain}&path=${fileCurrentPath}`);
+        if (_filesAbortController) {
+            _filesAbortController.abort();
+        }
+        _filesAbortController = new AbortController();
+        const res = await fetch(`/api/files/list?domain=${fileCurrentDomain}&path=${fileCurrentPath}`, {
+            signal: _filesAbortController.signal
+        });
         if (!res.ok) {
             const errText = await res.text();
             throw new Error(errText);
@@ -1376,7 +1411,8 @@ async function loadFiles() {
         updateBatchBar();
         renderFilesTable();
     } catch (err) {
-        body.innerHTML = `<tr><td colspan="6" class="loading-placeholder" style="color:var(--danger);">Error loading files: ${err.message}</td></tr>`;
+        if (err && err.name === 'AbortError') return;
+        body.innerHTML = `<tr><td colspan="6" class="loading-placeholder" style="color:var(--danger);">Error loading files: ${escapeHTML(err.message || '')}</td></tr>`;
     }
 }
 
@@ -1457,12 +1493,26 @@ function renderFilesTable() {
     }
 
     body.innerHTML = '';
+    if (!body.dataset.ctxDelegated) {
+        body.dataset.ctxDelegated = '1';
+        body.addEventListener('contextmenu', (e) => {
+            const tr = e.target.closest('tr[data-file-idx]');
+            if (!tr) return;
+            const file = _renderedPageFiles[Number(tr.dataset.fileIdx)];
+            if (!file) return;
+            e.preventDefault();
+            showFileContextMenu(e, file);
+        });
+    }
+    _renderedPageFiles = pageFiles;
+    const frag = document.createDocumentFragment();
 
     const imageExtensions = ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico', 'avif', 'bmp'];
     const editableExtensions = ['html', 'css', 'js', 'php', 'txt', 'json', 'conf', 'ini', 'htaccess'];
 
-    pageFiles.forEach(file => {
+    pageFiles.forEach((file, idx) => {
         const tr = document.createElement('tr');
+        tr.dataset.fileIdx = String(idx);
         const isSelected = selectedFiles.has(file.name);
         if (isSelected) tr.classList.add('row-selected');
 
@@ -1535,14 +1585,9 @@ function renderFilesTable() {
             </td>
         `;
 
-        // Attach right-click context menu
-        tr.addEventListener('contextmenu', (e) => {
-            e.preventDefault();
-            showFileContextMenu(e, file);
-        });
-
-        body.appendChild(tr);
+        frag.appendChild(tr);
     });
+    body.appendChild(frag);
 
     updateSortIcons();
 }
@@ -1911,55 +1956,51 @@ async function openFileEditor(name) {
         
         const contentArea = document.getElementById('editor-content');
         contentArea.value = data;
-        
-        // Remove old listeners to prevent duplication
-        const oldContentArea = contentArea.cloneNode(true);
-        contentArea.parentNode.replaceChild(oldContentArea, contentArea);
-        const newContentArea = document.getElementById('editor-content');
 
-        // Setup Tab indent intercept and brace auto-closing
-        newContentArea.addEventListener('keydown', function(e) {
-            if (e.key === 'Tab') {
-                e.preventDefault();
-                const start = this.selectionStart;
-                const end = this.selectionEnd;
-                this.value = this.value.substring(0, start) + "\t" + this.value.substring(end);
-                this.selectionStart = this.selectionEnd = start + 1;
-                updateLineNumbers();
-            }
-            
-            const pairs = {
-                '"': '"',
-                "'": "'",
-                '`': '`',
-                '(': ')',
-                '{': '}',
-                '[': ']',
-                '<': '>'
-            };
-            if (pairs[e.key] !== undefined) {
-                e.preventDefault();
-                const start = this.selectionStart;
-                const end = this.selectionEnd;
-                const char = e.key;
-                const closeChar = pairs[char];
-                
-                if (start !== end) {
-                    const selectedText = this.value.substring(start, end);
-                    this.value = this.value.substring(0, start) + char + selectedText + closeChar + this.value.substring(end);
-                    this.selectionStart = start + 1;
-                    this.selectionEnd = end + 1;
-                } else {
-                    this.value = this.value.substring(0, start) + char + closeChar + this.value.substring(end);
+        // Bind editor listeners once to avoid cloneNode DOM replacement churn
+        if (!contentArea.dataset.editorInit) {
+            contentArea.dataset.editorInit = '1';
+            contentArea.addEventListener('keydown', function(e) {
+                if (e.key === 'Tab') {
+                    e.preventDefault();
+                    const start = this.selectionStart;
+                    const end = this.selectionEnd;
+                    this.value = this.value.substring(0, start) + "\t" + this.value.substring(end);
                     this.selectionStart = this.selectionEnd = start + 1;
+                    updateLineNumbers();
                 }
-                updateLineNumbers();
-            }
-        });
 
-        // Re-attach scroll sync
-        newContentArea.addEventListener('scroll', syncEditorScroll);
-        newContentArea.addEventListener('input', updateLineNumbers);
+                const pairs = {
+                    '"': '"',
+                    "'": "'",
+                    '`': '`',
+                    '(': ')',
+                    '{': '}',
+                    '[': ']',
+                    '<': '>'
+                };
+                if (pairs[e.key] !== undefined) {
+                    e.preventDefault();
+                    const start = this.selectionStart;
+                    const end = this.selectionEnd;
+                    const char = e.key;
+                    const closeChar = pairs[char];
+
+                    if (start !== end) {
+                        const selectedText = this.value.substring(start, end);
+                        this.value = this.value.substring(0, start) + char + selectedText + closeChar + this.value.substring(end);
+                        this.selectionStart = start + 1;
+                        this.selectionEnd = end + 1;
+                    } else {
+                        this.value = this.value.substring(0, start) + char + closeChar + this.value.substring(end);
+                        this.selectionStart = this.selectionEnd = start + 1;
+                    }
+                    updateLineNumbers();
+                }
+            });
+            contentArea.addEventListener('scroll', syncEditorScroll);
+            contentArea.addEventListener('input', updateLineNumbers);
+        }
         
         // Show modal first to ensure clientWidth/clientHeight are computed correctly
         document.getElementById('editor-modal').classList.add('open');
@@ -2841,6 +2882,8 @@ async function triggerAction(action, args) {
                 const lines = buffer.split("\n\n");
                 buffer = lines.pop();
 
+                const MAX_TERMINAL_LINES = 500;
+                let scrollScheduled = false;
                 lines.forEach(line => {
                     if (line.startsWith("data: ")) {
                         const content = line.substring(6);
@@ -2856,10 +2899,17 @@ async function triggerAction(action, args) {
                             span.innerText = content;
                         }
                         output.appendChild(span);
+                        while (output.childElementCount > MAX_TERMINAL_LINES) {
+                            output.removeChild(output.firstElementChild);
+                        }
 
-                        const autoscroll = document.getElementById('terminal-autoscroll');
-                        if (!autoscroll || autoscroll.checked) {
-                            output.scrollTop = output.scrollHeight;
+                        const autoscroll = $el('terminal-autoscroll');
+                        if ((!autoscroll || autoscroll.checked) && !scrollScheduled) {
+                            scrollScheduled = true;
+                            requestAnimationFrame(() => {
+                                output.scrollTop = output.scrollHeight;
+                                scrollScheduled = false;
+                            });
                         }
                     }
                 });
@@ -2923,6 +2973,7 @@ let metricsHistoryData = null;
 
 async function loadMetricsHistory() {
     if (!isDocumentVisible || isMetricsFetching) return;
+    if (metricsHistoryData && currentActiveTab !== 'dashboard') return;
     isMetricsFetching = true;
     try {
         const res = await fetch('/api/metrics/history');
@@ -3034,7 +3085,7 @@ function drawSvgLineChart(containerId, points, labels, strokeColor, fillColor) {
     const filterId = `glow-${containerId}`;
     
     const svgHtml = `
-        <svg width="100%" height="${height}" style="overflow: visible;">
+        <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" width="100%" height="${height}" style="display:block; width:100%; height:${height}px; overflow:hidden;">
             <defs>
                 <filter id="${filterId}" x="-20%" y="-20%" width="140%" height="140%">
                     <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="${strokeColor}" flood-opacity="0.2"/>
@@ -3052,6 +3103,16 @@ function drawSvgLineChart(containerId, points, labels, strokeColor, fillColor) {
     
     container.innerHTML = svgHtml;
 }
+
+let _graphResizeTimer = null;
+window.addEventListener('resize', () => {
+    clearTimeout(_graphResizeTimer);
+    _graphResizeTimer = setTimeout(() => {
+        if (currentActiveTab === 'dashboard' && metricsHistoryData) {
+            renderResourceGraphs();
+        }
+    }, 150);
+}, { passive: true });
 
 // Secondary Session Authentication state and handlers
 let guiAuthStatus = { initialized: false, enabled: false, authenticated: false };
@@ -3433,6 +3494,10 @@ document.addEventListener("DOMContentLoaded", () => {
             if (openModals.length > 0) {
                 const topModal = openModals[openModals.length - 1];
                 if (topModal.id === 'setup-auth-modal' || topModal.id === 'login-auth-modal') return;
+                if (topModal.id === 'editor-modal' && typeof closeEditorModal === 'function') {
+                    closeEditorModal();
+                    return;
+                }
                 topModal.classList.remove('open');
                 return;
             }

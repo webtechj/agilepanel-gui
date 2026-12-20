@@ -43,8 +43,34 @@ func getGuiAuthPath() string {
 	return "/etc/agilepanel/gui_auth.json"
 }
 
+var (
+	guiAuthCacheMu   sync.RWMutex
+	guiAuthCache     *GuiAuthConfig
+	guiAuthCachePath string
+	guiAuthCacheMod  time.Time
+	guiAuthCacheSize int64
+
+	basicAuthCacheMu sync.RWMutex
+	basicAuthCache   = make(map[[32]byte]time.Time)
+)
+
+const basicAuthCacheTTL = 5 * time.Minute
+
 func readGuiAuth() (*GuiAuthConfig, error) {
 	path := getGuiAuthPath()
+	fi, statErr := os.Stat(path)
+	if statErr != nil {
+		return &GuiAuthConfig{Enabled: false}, nil
+	}
+
+	guiAuthCacheMu.RLock()
+	if guiAuthCache != nil && guiAuthCachePath == path && fi.ModTime().Equal(guiAuthCacheMod) && fi.Size() == guiAuthCacheSize {
+		cp := *guiAuthCache
+		guiAuthCacheMu.RUnlock()
+		return &cp, nil
+	}
+	guiAuthCacheMu.RUnlock()
+
 	file, err := os.Open(path)
 	if err != nil {
 		return &GuiAuthConfig{Enabled: false}, nil
@@ -55,6 +81,15 @@ func readGuiAuth() (*GuiAuthConfig, error) {
 	if err := json.NewDecoder(file).Decode(&config); err != nil {
 		return nil, err
 	}
+
+	guiAuthCacheMu.Lock()
+	cp := config
+	guiAuthCache = &cp
+	guiAuthCachePath = path
+	guiAuthCacheMod = fi.ModTime()
+	guiAuthCacheSize = fi.Size()
+	guiAuthCacheMu.Unlock()
+
 	return &config, nil
 }
 
@@ -67,7 +102,22 @@ func writeGuiAuth(config *GuiAuthConfig) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0600)
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		return err
+	}
+
+	guiAuthCacheMu.Lock()
+	if fi, err := os.Stat(path); err == nil {
+		cp := *config
+		guiAuthCache = &cp
+		guiAuthCachePath = path
+		guiAuthCacheMod = fi.ModTime()
+		guiAuthCacheSize = fi.Size()
+	} else {
+		guiAuthCache = nil
+	}
+	guiAuthCacheMu.Unlock()
+	return nil
 }
 
 func getCSRFToken(sessionToken string) string {
@@ -321,6 +371,46 @@ func resetBasicAuthFailures(ip string) {
 	basicAuthAttemptsMutex.Unlock()
 }
 
+func sweepExpiredRateLimiters() {
+	now := time.Now()
+
+	rateLimiterMutex.Lock()
+	for k, v := range rateLimiterMap {
+		if now.Sub(v.lastRefill) > 10*time.Minute {
+			delete(rateLimiterMap, k)
+		}
+	}
+	rateLimiterMutex.Unlock()
+
+	sweepAttempts := func(m map[string][]time.Time, mu *sync.Mutex) {
+		mu.Lock()
+		for k, v := range m {
+			var active []time.Time
+			for _, t := range v {
+				if now.Sub(t) < 60*time.Second {
+					active = append(active, t)
+				}
+			}
+			if len(active) == 0 {
+				delete(m, k)
+			} else {
+				m[k] = active
+			}
+		}
+		mu.Unlock()
+	}
+	sweepAttempts(loginAttempts, &loginAttemptsMutex)
+	sweepAttempts(basicAuthAttempts, &basicAuthAttemptsMutex)
+
+	basicAuthCacheMu.Lock()
+	for k, exp := range basicAuthCache {
+		if now.After(exp) {
+			delete(basicAuthCache, k)
+		}
+	}
+	basicAuthCacheMu.Unlock()
+}
+
 func getClientIP(r *http.Request) string {
 	peerIP := r.RemoteAddr
 	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
@@ -404,6 +494,16 @@ func basicAuth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 
+		cacheKey := sha256.Sum256([]byte(user + "\x00" + pass + "\x00" + expectedUser + "\x00" + expectedHash))
+		basicAuthCacheMu.RLock()
+		expiry, cached := basicAuthCache[cacheKey]
+		basicAuthCacheMu.RUnlock()
+		if cached && time.Now().Before(expiry) {
+			resetBasicAuthFailures(ip)
+			next(w, r)
+			return
+		}
+
 		userMatches := subtle.ConstantTimeCompare([]byte(user), []byte(expectedUser)) == 1
 		hashToCompare := expectedHash
 		if !userMatches {
@@ -417,6 +517,18 @@ func basicAuth(next http.HandlerFunc) http.HandlerFunc {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
+
+		basicAuthCacheMu.Lock()
+		if len(basicAuthCache) > 128 {
+			now := time.Now()
+			for k, exp := range basicAuthCache {
+				if now.After(exp) {
+					delete(basicAuthCache, k)
+				}
+			}
+		}
+		basicAuthCache[cacheKey] = time.Now().Add(basicAuthCacheTTL)
+		basicAuthCacheMu.Unlock()
 
 		resetBasicAuthFailures(ip)
 		next(w, r)

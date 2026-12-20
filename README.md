@@ -5,7 +5,7 @@
   <a href="https://github.com/webtechj/agilepanel-gui/tree/development"><img src="https://img.shields.io/badge/branch-development-f97316?logo=github&style=for-the-badge" alt="Development Branch" /></a>
   <img src="https://img.shields.io/badge/Go-1.24%2B-00ADD8?style=for-the-badge&logo=go" alt="Go Version" />
   <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-64748b?style=for-the-badge&logo=linux" alt="Platform" />
-  <img src="https://img.shields.io/badge/Security-SOC%20v1.1.9-10b981?style=for-the-badge&logo=shield" alt="SOC Security" />
+  <img src="https://img.shields.io/badge/Security-SOC%20v1.2.0-10b981?style=for-the-badge&logo=shield" alt="SOC Security" />
   <img src="https://img.shields.io/badge/SSL%2FTLS-ECDSA%20P--256-06b6d4?style=for-the-badge&logo=letsencrypt" alt="Automated SSL" />
   <img src="https://img.shields.io/badge/Telegram-Chatbot%20%26%20Alerts-229ED9?style=for-the-badge&logo=telegram" alt="Telegram Bot" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="License" /></a>
@@ -46,8 +46,11 @@ AgilePanel GUI has evolved from a simple monitoring dashboard into a full-scale 
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                        🚀 RECENT RELEASE MILESTONES                         │
 ├──────────────┬──────────────────────────────────────────────────────────────┤
+│ v1.2.0       │ ⚡ Resource Optimization, Auth/State Caching, Pre-Gzip,     │
+│ (Latest)     │    UI/UX & Responsive Fixes, Accessibility & SVG Charts Fix  │
+├──────────────┼──────────────────────────────────────────────────────────────┤
 │ v1.1.9       │ 🏗️ Project Structure Cleanup, DOM Diffing & Polling Guard,   │
-│ (Latest)     │    API Handler Deduplication & Optimized Service Status Reuse│
+│              │    API Handler Deduplication & Optimized Service Status Reuse│
 ├──────────────┼──────────────────────────────────────────────────────────────┤
 │ v1.1.8       │ 🛡️ Comprehensive Security Hardening, Timing-Safe Auth & PIN, │
 │              │    CSRF/Origin Guard, Path Isolation, File Manager DOM Fix   │
@@ -74,6 +77,12 @@ AgilePanel GUI has evolved from a simple monitoring dashboard into a full-scale 
 │              │    Historical Resource Graph Filters, S3 Backup Orchestrator │
 └──────────────┴──────────────────────────────────────────────────────────────┘
 ```
+
+### ⚡ What's New in v1.2.0 — Resource Optimization, UI/UX Polish & Responsiveness
+* **Backend Hot-Path & Memory Optimization**: Added mtime/size-keyed in-memory caching for `state.json` and `gui_auth.json`, short-TTL verified Basic Auth digest caching (avoiding repeated bcrypt CPU), startup pre-gzipped static assets + `sync.Pool` for dynamic gzip, chunked upload virus scanning, `cpuMutex` race protection on Linux, and timed Telegram HTTP requests.
+* **Backend Deduplication**: Extracted shared `metrics_common.go` (`MemInfo`, `BandwidthInfo`, `formatByteRate`), `resolveAPBin()`, `saveUploadedFile()`, and hoisted compiled regexes to package scope.
+* **Frontend Performance & Safety**: Added SSE terminal log line capping (500 lines) with `requestAnimationFrame` scroll batching, `AbortController` request cancellation, 15s File Manager `/api/sites` caching, `DocumentFragment` + delegated `contextmenu`, single-bind editor listeners, off-tab metrics polling pause, and `textContent` XSS hardening in `showToast()`.
+* **UI/UX, Responsive & Accessibility Fixes**: Styled Security audit check cards in a responsive grid, fixed SVG trend chart overflow with `viewBox`, added threshold progress bar colors (amber/red), fixed KPI clipping and table wrapping/horizontal scroll, added `role="dialog" aria-modal="true"` to modals with Escape cleanup, fixed undefined CSS vars and `transition: all` declarations, aligned Websites backup KPI with rows, and normalized Windows process metrics.
 
 ### 🏗️ What's New in v1.1.9 — Project Restructure, UI Performance & API Refactoring
 * **Standard Go Project Layout**: Reorganized Go source files into `cmd/agilepanel-gui/` and embedded frontend assets into `web/assets/` (`css/`, `js/`), keeping the repository root clean.

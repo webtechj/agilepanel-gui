@@ -1207,7 +1207,7 @@ body {
     font-weight: 500;
     border-radius: 8px;
     border-left: 2px solid transparent;
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1), color 0.2s ease, border-color 0.2s ease, transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .dropdown-item:hover {
@@ -1258,7 +1258,7 @@ body {
     border: 1px solid rgba(255, 255, 255, 0.08);
     opacity: 0;
     pointer-events: none;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     z-index: 99999;
     line-height: 1.4;
     text-align: center;
@@ -1298,7 +1298,7 @@ body {
     cursor: pointer;
     font-weight: 500;
     border-radius: 8px;
-    transition: all 0.15s ease;
+    transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .context-item:hover {
@@ -1508,8 +1508,8 @@ body {
     gap: 0.35rem;
     padding: 0.65rem 1rem;
     background: rgba(15, 23, 42, 0.6);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
     font-size: 0.875rem;
     color: var(--text-muted);
 }
@@ -1522,8 +1522,8 @@ body {
     text-decoration: none;
     cursor: pointer;
     padding: 0.15rem 0.4rem;
-    border-radius: var(--radius-sm);
-    transition: background var(--transition-fast), color var(--transition-fast);
+    border-radius: 6px;
+    transition: background 0.15s ease, color 0.15s ease;
 }
 .breadcrumbs .crumb-link:hover {
     background: rgba(59, 130, 246, 0.15);
@@ -1559,7 +1559,7 @@ body {
     font-weight: 600;
     pointer-events: none;
     z-index: 20;
-    border-radius: var(--radius-md);
+    border-radius: 8px;
     backdrop-filter: blur(2px);
 }
 
@@ -1615,7 +1615,7 @@ body {
     cursor: pointer;
     border-radius: 4px;
     padding: 0.15rem 0.35rem;
-    transition: all 0.15s ease;
+    transition: background-color 0.15s ease, color 0.15s ease;
 }
 .permission-badge-btn:hover {
     background: rgba(167, 243, 208, 0.2) !important;
@@ -2031,7 +2031,7 @@ body {
     font-size: 0.85rem;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
 .sec-nav-btn:hover {
@@ -2271,7 +2271,7 @@ body {
     padding: 0.3rem 0.75rem;
     border-radius: 20px;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
 .sec-chip:hover {
@@ -2331,7 +2331,7 @@ body {
     background: #ef4444;
     border: 1px solid #dc2626;
     color: #ffffff;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
 .btn-remediate:hover {
@@ -2397,7 +2397,7 @@ body {
 .fw-preset-pill .preset-name {
     font-size: 0.75rem;
     font-weight: 700;
-    color: var(--text-color);
+    color: var(--text-primary);
 }
 
 .fw-preset-pill .preset-port {
@@ -2725,7 +2725,7 @@ body {
     color: var(--text-primary);
     font-size: 0.825rem;
     font-family: var(--font-sans);
-    width: 220px;
+    width: 245px;
     transition: var(--transition-smooth);
 }
 
@@ -3085,7 +3085,7 @@ body {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: filter 0.2s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
     cursor: pointer;
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
     white-space: nowrap;
@@ -3398,6 +3398,98 @@ body {
 
 @media (max-width: 600px) {
     .sites-stats-bar {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Live Visual Polish Fixes */
+.security-checks-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+    gap: 1rem;
+    margin-top: 1rem;
+}
+.security-status-card {
+    background: var(--bg-card);
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+    padding: 1.15rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+.security-status-card:hover {
+    border-color: var(--glass-border-hover);
+    background: var(--bg-card-hover);
+}
+.security-status-card .status-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+.security-status-card .status-header h3 {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0;
+}
+.security-status-card p {
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    line-height: 1.45;
+    margin: 0;
+}
+.metric-card .metric-info {
+    position: relative;
+    z-index: 1;
+    min-width: 0;
+}
+.metric-card .metric-info h2 {
+    font-size: clamp(0.95rem, 1.08vw, 1.25rem);
+    line-height: 1.25;
+    overflow-wrap: break-word;
+    letter-spacing: -0.02em;
+}
+.btn-sm {
+    white-space: nowrap;
+}
+.metric-card .sites-icon {
+    opacity: 0.22;
+    pointer-events: none;
+    z-index: 0;
+}
+.table-container {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+.badge-lock, .badge-unlock, .status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    white-space: nowrap;
+    padding: 0.25rem 0.65rem;
+}
+.loading-placeholder {
+    text-align: center !important;
+    padding: 2rem 1rem !important;
+    color: var(--text-muted);
+    font-family: var(--font-sans) !important;
+    font-size: 0.875rem;
+}
+.svc-card-actions {
+    flex-wrap: nowrap;
+    gap: 0.35rem;
+}
+.svc-card-actions .btn {
+    padding: 0.3rem 0.55rem;
+    font-size: 0.74rem;
+    white-space: nowrap;
+}
+@media (max-width: 600px) {
+    .security-checks-grid {
         grid-template-columns: 1fr;
     }
 }

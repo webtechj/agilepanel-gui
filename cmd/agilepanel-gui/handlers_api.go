@@ -79,12 +79,44 @@ func getStatePath() string {
 	return "/etc/agilepanel/state.json"
 }
 
-var stateMutex sync.RWMutex
+var (
+	stateMutex     sync.RWMutex
+	cachedState    *State
+	cachedStateKey string
+	cachedStateMod time.Time
+	cachedStateSz  int64
+)
+
+func cloneState(s *State) *State {
+	if s == nil {
+		return nil
+	}
+	cp := *s
+	if s.Global.SupportedPHPVersions != nil {
+		cp.Global.SupportedPHPVersions = append([]string(nil), s.Global.SupportedPHPVersions...)
+	}
+	if s.Sites != nil {
+		cp.Sites = append([]SiteConfig(nil), s.Sites...)
+	}
+	return &cp
+}
 
 func readState() (*State, error) {
+	path := getStatePath()
+
+	// Fast path: return cloned in-memory snapshot if file is unchanged
+	if fi, err := os.Stat(path); err == nil {
+		stateMutex.RLock()
+		if cachedState != nil && cachedStateKey == path && fi.ModTime().Equal(cachedStateMod) && fi.Size() == cachedStateSz {
+			cp := cloneState(cachedState)
+			stateMutex.RUnlock()
+			return cp, nil
+		}
+		stateMutex.RUnlock()
+	}
+
 	stateMutex.RLock()
 	defer stateMutex.RUnlock()
-	path := getStatePath()
 	lockPath := path + ".lock"
 
 	// Ensure parent directory exists
@@ -123,9 +155,18 @@ func readState() (*State, error) {
 	}
 	defer file.Close()
 
+	fi, _ := file.Stat()
+
 	var s State
 	if err := json.NewDecoder(file).Decode(&s); err != nil {
 		return nil, err
+	}
+
+	if fi != nil {
+		cachedState = cloneState(&s)
+		cachedStateKey = path
+		cachedStateMod = fi.ModTime()
+		cachedStateSz = fi.Size()
 	}
 	return &s, nil
 }
@@ -177,6 +218,14 @@ func writeState(s *State) error {
 		return err
 	}
 	_ = os.Chmod(path, 0600)
+	if fi, err := os.Stat(path); err == nil {
+		cachedState = cloneState(s)
+		cachedStateKey = path
+		cachedStateMod = fi.ModTime()
+		cachedStateSz = fi.Size()
+	} else {
+		cachedState = nil
+	}
 	return nil
 }
 
@@ -449,19 +498,35 @@ var (
 	cachedDbSizesMutex sync.RWMutex
 )
 
+var (
+	semVerRegex      = regexp.MustCompile(`(?:^|\s|[vV])([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[a-zA-Z0-9.]+)?)\b`)
+	fallbackVerRegex = regexp.MustCompile(`([0-9]+(?:\.[0-9]+)+)`)
+	adminUserRegex   = regexp.MustCompile(`^[a-zA-Z0-9._-]{3,32}$`)
+	hostPortRegex    = regexp.MustCompile(`^[a-zA-Z0-9.-]+:[0-9]+$`)
+)
+
+func resolveAPBin() string {
+	if runtime.GOOS == "linux" {
+		if _, err := os.Stat("/usr/local/bin/ap"); err == nil {
+			return "/usr/local/bin/ap"
+		}
+	} else if runtime.GOOS == "windows" {
+		return "../agilepanel/ap.exe"
+	}
+	return "ap"
+}
+
 func parseVersionOutput(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return "unknown"
 	}
 	// Match semantic version pattern (e.g. "1.1.5", "v1.1.5", "1.1.5-beta", etc.)
-	re := regexp.MustCompile(`(?:^|\s|[vV])([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[a-zA-Z0-9.]+)?)\b`)
-	if matches := re.FindStringSubmatch(raw); len(matches) > 1 {
+	if matches := semVerRegex.FindStringSubmatch(raw); len(matches) > 1 {
 		return matches[1]
 	}
 	// Fallback to match any dot-separated numbers
-	reFallback := regexp.MustCompile(`([0-9]+(?:\.[0-9]+)+)`)
-	if matches := reFallback.FindStringSubmatch(raw); len(matches) > 1 {
+	if matches := fallbackVerRegex.FindStringSubmatch(raw); len(matches) > 1 {
 		return matches[1]
 	}
 	return "unknown"
@@ -495,7 +560,7 @@ func getAgilePanelVersion() string {
 		} else if _, err := exec.LookPath("ap.exe"); err == nil {
 			apBin = "ap.exe"
 		} else {
-			cachedAPVersion = "1.1.9"
+			cachedAPVersion = "1.2.0"
 			cachedAPVersionTime = time.Now()
 			return cachedAPVersion
 		}
@@ -1160,14 +1225,7 @@ func handleSitesS3BackupsAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	apBin := "ap"
-	if runtime.GOOS == "linux" {
-		if _, err := os.Stat("/usr/local/bin/ap"); err == nil {
-			apBin = "/usr/local/bin/ap"
-		}
-	} else if runtime.GOOS == "windows" {
-		apBin = "../agilepanel/ap.exe"
-	}
+	apBin := resolveAPBin()
 
 	cmd := exec.Command(apBin, "site", "s3-list", domain, "--json")
 	var stdout, stderr bytes.Buffer
@@ -1238,14 +1296,7 @@ func handleSitesS3DeleteAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	apBin := "ap"
-	if runtime.GOOS == "linux" {
-		if _, err := os.Stat("/usr/local/bin/ap"); err == nil {
-			apBin = "/usr/local/bin/ap"
-		}
-	} else if runtime.GOOS == "windows" {
-		apBin = "../agilepanel/ap.exe"
-	}
+	apBin := resolveAPBin()
 
 	cmd := exec.Command(apBin, "site", "s3-delete", domain, timestamp)
 	var stderr bytes.Buffer
@@ -1260,15 +1311,52 @@ func handleSitesS3DeleteAPI(w http.ResponseWriter, r *http.Request) {
 }
 
 func scanFileForViruses(path string) error {
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return nil
 	}
-	if bytes.Contains(data, []byte("X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")) {
-		return fmt.Errorf("virus detected: EICAR test signature")
-	}
-	if bytes.Contains(data, []byte("<?php")) && (bytes.Contains(data, []byte("eval(")) || bytes.Contains(data, []byte("shell_exec(")) || bytes.Contains(data, []byte("system("))) {
-		return fmt.Errorf("malicious PHP script signature detected (web shell)")
+	defer f.Close()
+
+	eicarSig := []byte("X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")
+	phpOpen := []byte("<?php")
+	phpBad := [][]byte{[]byte("eval("), []byte("shell_exec("), []byte("system(")}
+
+	const chunkSize = 64 * 1024
+	const overlap = 128
+	buf := make([]byte, chunkSize+overlap)
+	carry := 0
+	sawPHP := false
+
+	for {
+		n, readErr := f.Read(buf[carry:])
+		if n > 0 {
+			window := buf[:carry+n]
+			if bytes.Contains(window, eicarSig) {
+				return fmt.Errorf("virus detected: EICAR test signature")
+			}
+			if !sawPHP && bytes.Contains(window, phpOpen) {
+				sawPHP = true
+			}
+			if sawPHP {
+				for _, sig := range phpBad {
+					if bytes.Contains(window, sig) {
+						return fmt.Errorf("malicious PHP script signature detected (web shell)")
+					}
+				}
+			}
+			if len(window) >= overlap {
+				copy(buf[:overlap], window[len(window)-overlap:])
+				carry = overlap
+			} else {
+				carry = len(window)
+			}
+		}
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			break
+		}
 	}
 
 	if _, err := exec.LookPath("clamscan"); err == nil {
@@ -1407,14 +1495,7 @@ func handleSitesS3RestoreAPI(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "data: Initiating S3 Backup restore for website: %s (timestamp: %s)...\n\n", domain, timestamp)
 	flusher.Flush()
 
-	apBin := "ap"
-	if runtime.GOOS == "linux" {
-		if _, err := os.Stat("/usr/local/bin/ap"); err == nil {
-			apBin = "/usr/local/bin/ap"
-		}
-	} else if runtime.GOOS == "windows" {
-		apBin = "../agilepanel/ap.exe"
-	}
+	apBin := resolveAPBin()
 
 	fmt.Fprintf(w, "data: Step 1: Downloading S3 cloud archives...\n\n")
 	flusher.Flush()
@@ -1536,14 +1617,7 @@ func handleSitesToggleStagingUnlockAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	apBin := "ap"
-	if runtime.GOOS == "linux" {
-		if _, err := os.Stat("/usr/local/bin/ap"); err == nil {
-			apBin = "/usr/local/bin/ap"
-		}
-	} else if runtime.GOOS == "windows" {
-		apBin = "../agilepanel/ap.exe"
-	}
+	apBin := resolveAPBin()
 
 	if err := exec.Command(apBin, "sync").Run(); err != nil {
 		log.Printf("Warning: ap sync failed: %v", err)
@@ -1650,7 +1724,7 @@ func handleSitesUpdatePHPAPI(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid domain format", http.StatusBadRequest)
 		return
 	}
-	if !regexp.MustCompile(`^[0-9]\.[0-9]$`).MatchString(phpVer) {
+	if !phpVerRegex.MatchString(phpVer) {
 		http.Error(w, "Invalid PHP version format", http.StatusBadRequest)
 		return
 	}
@@ -1707,14 +1781,7 @@ func checkAndTriggerScheduledBackups() {
 		return
 	}
 
-	apBin := "ap"
-	if runtime.GOOS == "linux" {
-		if _, err := os.Stat("/usr/local/bin/ap"); err == nil {
-			apBin = "/usr/local/bin/ap"
-		}
-	} else if runtime.GOOS == "windows" {
-		apBin = "../agilepanel/ap.exe"
-	}
+	apBin := resolveAPBin()
 
 	for _, s := range state.Sites {
 		if s.BackupInterval == "" || s.BackupInterval == "none" {
@@ -1960,7 +2027,7 @@ func handleAdminAuthSettingsAPI(w http.ResponseWriter, r *http.Request) {
 		password := payload.Password
 
 		// Validate username: 3-32 alphanumeric characters, dot, dash, or underscore
-		if !regexp.MustCompile(`^[a-zA-Z0-9._-]{3,32}$`).MatchString(username) {
+		if !adminUserRegex.MatchString(username) {
 			http.Error(w, "Username must be 3-32 characters long and contain only alphanumeric characters, dots, dashes, or underscores", http.StatusBadRequest)
 			return
 		}
@@ -2067,7 +2134,7 @@ func handleNetworkTestAPI(w http.ResponseWriter, r *http.Request) {
 			ep = ep + ":443"
 		}
 		// Strict regex to validate host:port
-		if regexp.MustCompile(`^[a-zA-Z0-9.-]+:[0-9]+$`).MatchString(ep) {
+		if hostPortRegex.MatchString(ep) {
 			bucketName := state.Global.S3Bucket
 			if bucketName == "" {
 				bucketName = "Configured Bucket"

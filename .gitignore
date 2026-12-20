@@ -1,5 +1,5 @@
 # Binaries & Build Outputs
-agilepanel-gui
+/agilepanel-gui
 agilepanel-gui.exe
 agilepanel-gui-*
 bin/

@@ -17,6 +17,15 @@ import (
 	"time"
 )
 
+var (
+	safeArgRegex  = regexp.MustCompile(`^[a-zA-Z0-9._-]*$`)
+	phpVerRegex   = regexp.MustCompile(`^[0-9]\.[0-9]$`)
+	siteTypeRegex = regexp.MustCompile(`^(html|laravel|php|wp)$`)
+	dbNameRegex   = regexp.MustCompile(`^[a-zA-Z0-9_]+$`)
+	wpUserRegex   = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,64}$`)
+	emailRegex    = regexp.MustCompile(`^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$`)
+)
+
 func redactCommandArgs(args []string) string {
 	var redacted []string
 	for _, a := range args {
@@ -67,7 +76,6 @@ func handleCommandExecuteAPI(w http.ResponseWriter, r *http.Request) {
 
 	// For standard actions other than site-create, enforce strict alphanumeric pattern
 	if payload.Action != "site-create" {
-		safeArgRegex := regexp.MustCompile(`^[a-zA-Z0-9._-]*$`)
 		for _, arg := range payload.Args {
 			if !safeArgRegex.MatchString(arg) {
 				http.Error(w, "Invalid character detected in command arguments", http.StatusBadRequest)
@@ -131,15 +139,15 @@ func handleCommandExecuteAPI(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Invalid domain format", http.StatusBadRequest)
 			return
 		}
-		if !regexp.MustCompile(`^[0-9]\.[0-9]$`).MatchString(phpVer) {
+		if !phpVerRegex.MatchString(phpVer) {
 			http.Error(w, "Invalid PHP version format", http.StatusBadRequest)
 			return
 		}
-		if !regexp.MustCompile(`^(html|laravel|php|wp)$`).MatchString(siteType) {
+		if !siteTypeRegex.MatchString(siteType) {
 			http.Error(w, "Invalid site type", http.StatusBadRequest)
 			return
 		}
-		if dbName != "" && !regexp.MustCompile(`^[a-zA-Z0-9_]+$`).MatchString(dbName) {
+		if dbName != "" && !dbNameRegex.MatchString(dbName) {
 			http.Error(w, "Invalid database name format", http.StatusBadRequest)
 			return
 		}
@@ -151,7 +159,7 @@ func handleCommandExecuteAPI(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Invalid database import path", http.StatusBadRequest)
 			return
 		}
-		if len(payload.Args) > 6 && payload.Args[6] != "" && !regexp.MustCompile(`^[a-zA-Z0-9._-]{1,64}$`).MatchString(payload.Args[6]) {
+		if len(payload.Args) > 6 && payload.Args[6] != "" && !wpUserRegex.MatchString(payload.Args[6]) {
 			http.Error(w, "Invalid username format", http.StatusBadRequest)
 			return
 		}
@@ -159,7 +167,7 @@ func handleCommandExecuteAPI(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Invalid password characters", http.StatusBadRequest)
 			return
 		}
-		if len(payload.Args) > 8 && payload.Args[8] != "" && !regexp.MustCompile(`^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$`).MatchString(payload.Args[8]) {
+		if len(payload.Args) > 8 && payload.Args[8] != "" && !emailRegex.MatchString(payload.Args[8]) {
 			http.Error(w, "Invalid email address format", http.StatusBadRequest)
 			return
 		}
@@ -187,7 +195,7 @@ func handleCommandExecuteAPI(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Invalid domain format", http.StatusBadRequest)
 			return
 		}
-		if !regexp.MustCompile(`^[0-9]\.[0-9]$`).MatchString(payload.Args[1]) {
+		if !phpVerRegex.MatchString(payload.Args[1]) {
 			http.Error(w, "Invalid PHP version format", http.StatusBadRequest)
 			return
 		}
@@ -263,14 +271,7 @@ func handleCommandExecuteAPI(w http.ResponseWriter, r *http.Request) {
 	var cmdArgs []string
 
 	// Determine binary path (runs local dev version or system version)
-	apBin := "ap"
-	if runtime.GOOS == "linux" {
-		if _, err := os.Stat("/usr/local/bin/ap"); err == nil {
-			apBin = "/usr/local/bin/ap"
-		}
-	} else if runtime.GOOS == "windows" {
-		apBin = "../agilepanel/ap.exe" // Local mockup executable
-	}
+	apBin := resolveAPBin()
 
 	switch payload.Action {
 	case "site-create":

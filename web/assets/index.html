@@ -13,7 +13,7 @@
             <div class="sidebar-header" style="display: flex; justify-content: space-between; align-items: center;">
                 <div class="logo-wrapper" style="display: flex; flex-direction: column;">
                     <span class="logo-text">AgilePanel <span class="badge">GUI</span></span>
-                    <span class="logo-version" style="font-size: 0.7rem; color: #94a3b8; font-family: var(--font-mono); margin-top: 0.15rem; opacity: 0.8; letter-spacing: 0.5px;">v1.1.9</span>
+                    <span class="logo-version" style="font-size: 0.7rem; color: #94a3b8; font-family: var(--font-mono); margin-top: 0.15rem; opacity: 0.8; letter-spacing: 0.5px;">v1.2.0</span>
                 </div>
                 <button class="sidebar-close-btn" onclick="closeSidebar()" aria-label="Close Navigation">&times;</button>
             </div>
@@ -48,7 +48,7 @@
             </nav>
             <div class="sidebar-footer">
                 <p>AgilePanel Web Dashboard</p>
-                <p class="version">v1.1.9 Addon</p>
+                <p class="version">v1.2.0 Addon</p>
             </div>
         </aside>
 
@@ -184,7 +184,7 @@
                     <div class="metric-card" data-tooltip="Real-time network transfer throughput and cumulative bandwidth consumption.">
                         <div class="metric-info">
                             <span class="metric-label">Network Bandwidth</span>
-                            <h2 id="metric-bandwidth" style="font-size:1.45rem; letter-spacing:-0.02em;">⬇ 0 B/s · ⬆ 0 B/s</h2>
+                            <h2 id="metric-bandwidth">⬇ 0 B/s · ⬆ 0 B/s</h2>
                             <span class="sub-label" id="metric-bandwidth-sub">Total: 0.0 GB (0.0 GB In · 0.0 GB Out)</span>
                         </div>
                         <div class="progress-bar-container">
@@ -470,7 +470,7 @@
                             <span>🔄</span> Refresh
                         </button>
                         <button class="btn btn-primary" onclick="openCreateModal()">
-                            <span>➕</span> Create New Site
+                            <span style="font-size:1.05rem; line-height:1; font-weight:700;">+</span> Create New Site
                         </button>
                     </div>
                 </div>
@@ -602,7 +602,7 @@
                             <button class="btn btn-secondary btn-sm" id="btn-refresh-services" onclick="refreshServicesList()">🔄 Refresh</button>
                             <button class="btn btn-secondary btn-sm" onclick="triggerAction('server-cache-flush', [])" title="Flush Redis key cache & PHP OPcache">🧹 Flush All Caches</button>
                             <button class="btn btn-secondary btn-sm" onclick="startAllStoppedServices()" title="Start all inactive daemons">▶️ Start All Inactive</button>
-                            <button class="btn btn-danger btn-sm" onclick="confirmRestartAllServices()" style="font-weight:700;">🔄 Restart All Services</button>
+                            <button class="btn btn-danger btn-sm" onclick="confirmRestartAllServices()" style="font-weight:700; white-space:nowrap;">↻ Restart All Services</button>
                         </div>
                     </div>
 
@@ -649,7 +649,7 @@
                             </div>
                             <div class="svc-search-box">
                                 <span class="svc-search-icon">🔍</span>
-                                <input type="text" id="svc-search-input" placeholder="Search services, ports, units..." oninput="onSearchServices(this.value)">
+                                <input type="text" id="svc-search-input" placeholder="Search services, ports..." oninput="onSearchServices(this.value)">
                                 <button type="button" class="svc-search-clear" onclick="clearServiceSearch()" title="Clear search">&times;</button>
                             </div>
                         </div>
@@ -1225,7 +1225,7 @@
                     <p class="section-desc">Learn more about the AgilePanel Web GUI Dashboard companion.</p>
                     
                     <div style="margin-top: 1.5rem; background: rgba(255,255,255,0.02); border: 1px solid var(--glass-border); border-radius: 16px; padding: 2rem; border-top: 4px solid #60a5fa;">
-                        <h3 style="font-size: 1.25rem; font-weight: 600; margin-bottom: 0.75rem; color: #fff;">AgilePanel Web Dashboard v1.1.9</h3>
+                        <h3 style="font-size: 1.25rem; font-weight: 600; margin-bottom: 0.75rem; color: #fff;">AgilePanel Web Dashboard v1.2.0</h3>
                         <p style="font-size: 0.95rem; line-height: 1.6; color: var(--text-muted); margin-bottom: 1.5rem;">
                             AgilePanel GUI is a premium, lightweight companion web dashboard for AgilePanel (ap). Running on a secure port (8889), it provides a premium browser interface to manage your high-performance WordPress VPS stack without adding heavy daemon overhead.
                         </p>
@@ -1257,7 +1257,7 @@
     </div>
 
     <!-- Modal: Create Site Wizard -->
-    <div id="create-modal" class="modal-overlay">
+    <div id="create-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-card" style="max-width: 550px;">
             <div class="modal-header">
                 <h2 id="create-wizard-title">Create Website (Step 1 of 2)</h2>
@@ -1360,7 +1360,7 @@
     </div>
 
     <!-- Modal: File Editor (Full Screen IDE Style) -->
-    <div id="editor-modal" class="modal-overlay" style="padding: 0;">
+    <div id="editor-modal" class="modal-overlay" role="dialog" aria-modal="true" style="padding: 0;">
         <div class="modal-card" style="width: 100vw; height: 100vh; max-width: none; border-radius: 0; border: none; margin: 0; display: flex; flex-direction: column; background: #090f1d; padding: 0;">
             <!-- Editor Header Toolbar -->
             <div class="modal-header" style="background: #0f172a; padding: 1rem 1.5rem; border-bottom: 1px solid rgba(255,255,255,0.06); margin-bottom: 0; width: 100%;">
@@ -1412,7 +1412,7 @@
     </div>
 
     <!-- Modal: Manage Site Operations -->
-    <div id="manage-modal" class="modal-overlay">
+    <div id="manage-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-card" style="max-width: 900px; padding: 2rem;">
             <div class="modal-header" style="margin-bottom: 1.25rem;">
                 <div>
@@ -1595,7 +1595,7 @@
     </div>
 
     <!-- Modal: CLI Terminal Console Log Stream -->
-    <div id="terminal-modal" class="modal-overlay">
+    <div id="terminal-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="terminal-card">
             <div class="terminal-header">
                 <div class="terminal-header-left">
@@ -1622,7 +1622,7 @@
     </div>
 
     <!-- Modal: Locked Signup (First Time Setup) -->
-    <div id="setup-auth-modal" class="modal-overlay">
+    <div id="setup-auth-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-card" style="background:#0c1322; max-width:400px;">
             <div class="modal-header">
                 <h2>Setup PIN Security Lock</h2>
@@ -1641,7 +1641,7 @@
     </div>
 
     <!-- Modal: Locked Login -->
-    <div id="login-auth-modal" class="modal-overlay">
+    <div id="login-auth-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-card" style="background:#0c1322; max-width:400px;">
             <div class="modal-header">
                 <h2>Panel Security Lock</h2>
@@ -1677,7 +1677,7 @@
     </div>
 
     <!-- Modal: Unified Restore Wizard (Local / S3) -->
-    <div id="restore-wizard-modal" class="modal-overlay">
+    <div id="restore-wizard-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-card" style="max-width: 550px;">
             <div class="modal-header">
                 <h2>🔄 Website Restore Wizard</h2>
@@ -1744,7 +1744,7 @@
     </div>
 
     <!-- Modal: Upload Progress Overlay -->
-    <div id="upload-progress-modal" class="modal-overlay">
+    <div id="upload-progress-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-card" style="max-width: 400px; text-align: center;">
             <h2 style="margin-bottom: 1rem;">Uploading File</h2>
             <p id="upload-progress-filename" class="section-desc" style="margin-bottom: 1.5rem; word-break: break-all; font-family: var(--font-mono); font-size: 0.8rem;"></p>
@@ -1759,7 +1759,7 @@
     </div>
 
     <!-- Modal: File Permissions (chmod) Editor -->
-    <div id="chmod-modal" class="modal-overlay">
+    <div id="chmod-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-card" style="max-width: 460px;">
             <div class="modal-header">
                 <h2>🛡️ Edit Permissions</h2>
@@ -1808,7 +1808,7 @@
     </div>
 
     <!-- Modal: Lightbox Image Preview -->
-    <div id="image-preview-modal" class="modal-overlay" onclick="if(event.target === this) closeImagePreview()">
+    <div id="image-preview-modal" class="modal-overlay" role="dialog" aria-modal="true" onclick="if(event.target === this) closeImagePreview()">
         <div class="modal-card" style="max-width: 860px; padding: 1.5rem; text-align: center;">
             <div class="modal-header" style="margin-bottom: 1rem;">
                 <div style="text-align: left;">
@@ -1836,7 +1836,7 @@
     </div>
 
     <!-- Modal: Add Firewall Rule -->
-    <div id="add-firewall-modal" class="modal-overlay">
+    <div id="add-firewall-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-card" style="max-width: 480px;">
             <div class="modal-header">
                 <h2>➕ Add Inbound Firewall Rule</h2>
@@ -1873,7 +1873,7 @@
     </div>
 
     <!-- Modal: Admin & phpMyAdmin Credentials -->
-    <div id="admin-auth-modal" class="modal-overlay">
+    <div id="admin-auth-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-card" style="max-width: 500px;">
             <div class="modal-header">
                 <h2>🔐 Admin & phpMyAdmin Credentials</h2>
@@ -1920,7 +1920,7 @@
     </div>
 
     <!-- Modal: Network & Cloud Connectivity Test -->
-    <div id="network-test-modal" class="modal-overlay">
+    <div id="network-test-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-card" style="max-width: 650px;">
             <div class="modal-header">
                 <h2>🌐 Network & Cloud Connectivity Diagnostic</h2>
@@ -1966,7 +1966,7 @@
     </div>
 
     <!-- Modal: Service Diagnostics & Live Journal Logs -->
-    <div id="service-logs-modal" class="modal-overlay">
+    <div id="service-logs-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-card" style="max-width: 780px;">
             <div class="modal-header">
                 <div style="display:flex; align-items:center; gap:0.6rem;">
@@ -2001,7 +2001,7 @@
     </div>
 
     <!-- Modal: Service Stop Confirmation -->
-    <div id="service-stop-modal" class="modal-overlay">
+    <div id="service-stop-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-card" style="max-width: 480px; border-color: rgba(239, 68, 68, 0.4);">
             <div class="modal-header">
                 <div style="display:flex; align-items:center; gap:0.5rem;">
@@ -2026,7 +2026,7 @@
     </div>
 
     <!-- Modal: Critical Dual Confirmation Modal -->
-    <div id="dual-confirm-modal" class="modal-overlay">
+    <div id="dual-confirm-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-card" style="max-width: 520px; border-color: rgba(239, 68, 68, 0.45); box-shadow: 0 10px 30px rgba(239, 68, 68, 0.2);">
             <div class="modal-header">
                 <div style="display:flex; align-items:center; gap:0.6rem;">

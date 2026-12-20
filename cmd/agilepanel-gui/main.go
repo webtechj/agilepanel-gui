@@ -2,6 +2,7 @@ package main
 
 import (
 	"agilepanel-gui/web"
+	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -32,6 +34,12 @@ func (w gzipResponseWriter) Flush() {
 	}
 }
 
+var gzipWriterPool = sync.Pool{
+	New: func() interface{} {
+		return gzip.NewWriter(io.Discard)
+	},
+}
+
 func gzipMiddleware(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
@@ -44,20 +52,31 @@ func gzipMiddleware(next http.HandlerFunc) http.HandlerFunc {
 		}
 		w.Header().Set("Content-Encoding", "gzip")
 		w.Header().Set("Vary", "Accept-Encoding")
-		gz := gzip.NewWriter(w)
-		defer gz.Close()
+		gz := gzipWriterPool.Get().(*gzip.Writer)
+		gz.Reset(w)
+		defer func() {
+			_ = gz.Close()
+			gz.Reset(io.Discard)
+			gzipWriterPool.Put(gz)
+		}()
 		gzw := gzipResponseWriter{Writer: gz, ResponseWriter: w}
 		next(gzw, r)
 	}
 }
 
-// serveStatic reads files directly from the embedded resources FS with ETag caching support.
+// serveStatic reads files directly from the embedded resources FS with ETag caching and pre-compressed gzip support.
 func serveStatic(assetPath string, contentType string) http.HandlerFunc {
 	data, err := web.AssetsFS.ReadFile(assetPath)
 	var etag string
+	var gzData []byte
 	if err == nil {
 		h := sha256.Sum256(data)
 		etag = `W/"` + hex.EncodeToString(h[:8]) + `"`
+		var buf bytes.Buffer
+		gz := gzip.NewWriter(&buf)
+		if _, werr := gz.Write(data); werr == nil && gz.Close() == nil {
+			gzData = buf.Bytes()
+		}
 	}
 
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -79,6 +98,12 @@ func serveStatic(assetPath string, contentType string) http.HandlerFunc {
 		} else {
 			w.Header().Set("Cache-Control", "public, max-age=3600, must-revalidate")
 		}
+		if len(gzData) > 0 && strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			w.Header().Set("Content-Encoding", "gzip")
+			w.Header().Set("Vary", "Accept-Encoding")
+			w.Write(gzData)
+			return
+		}
 		w.Write(data)
 	}
 }
@@ -97,7 +122,7 @@ func securityHeadersMiddleware(next http.Handler) http.Handler {
 
 func main() {
 	if len(os.Args) > 1 && (os.Args[1] == "--version" || os.Args[1] == "-v") {
-		fmt.Println("1.1.9")
+		fmt.Println("1.2.0")
 		return
 	}
 	getCPU()
@@ -121,6 +146,7 @@ func main() {
 				}
 			}
 			sessionMutex.Unlock()
+			sweepExpiredRateLimiters()
 		}
 	}()
 
@@ -136,10 +162,10 @@ func main() {
 	// Start background automated backup scheduler
 	runAutomatedBackupScheduler()
 
-	// Static Assets with Gzip compression
-	http.HandleFunc("/", gzipMiddleware(basicAuth(serveStatic("assets/index.html", "text/html"))))
-	http.HandleFunc("/style.css", gzipMiddleware(serveStatic("assets/css/style.css", "text/css")))
-	http.HandleFunc("/app.js", gzipMiddleware(serveStatic("assets/js/app.js", "application/javascript")))
+	// Static Assets with pre-compressed Gzip & ETag caching
+	http.HandleFunc("/", basicAuth(serveStatic("assets/index.html", "text/html")))
+	http.HandleFunc("/style.css", serveStatic("assets/css/style.css", "text/css"))
+	http.HandleFunc("/app.js", serveStatic("assets/js/app.js", "application/javascript"))
 
 	// Authentication API Endpoints (Bypass secondary session check but require basic auth)
 	http.HandleFunc("/api/auth/status", gzipMiddleware(basicAuth(handleAuthStatusAPI)))

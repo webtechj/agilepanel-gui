@@ -16,6 +16,8 @@ import (
 	"time"
 )
 
+var telegramHTTPClient = &http.Client{Timeout: 10 * time.Second}
+
 func SendTelegramNotification(token, chatID, message string) error {
 	if token == "" || chatID == "" {
 		return nil
@@ -30,7 +32,7 @@ func SendTelegramNotification(token, chatID, message string) error {
 	if err != nil {
 		return err
 	}
-	resp, err := http.Post(apiURL, "application/json", bytes.NewBuffer(body))
+	resp, err := telegramHTTPClient.Post(apiURL, "application/json", bytes.NewBuffer(body))
 	if err != nil {
 		return err
 	}
@@ -128,8 +130,9 @@ func startTelegramBotListener() {
 
 				if text == "hi" || text == "/start" || text == "/help" || text == "hello" {
 					host, _ := os.Hostname()
+					ram, disk, cpu := getRAM(), getDisk(), getCPU()
 					reply = fmt.Sprintf("👋 <b>Hello %s!</b>\n\nI am your <b>AgilePanel Bot</b>. I monitor your VPS and AgilePanel dashboard.\n\n💻 <b>Host:</b> %s\n📈 <b>CPU:</b> %.1f%%\n🧠 <b>RAM:</b> %.1f%% used (%.2f/%.2f GB)\n💾 <b>Disk:</b> %.1f%% used (%.2f/%.2f GB)\n⏱️ <b>Uptime:</b> %s\n\n💬 <b>Available Commands:</b>\n• /status - Get complete services and performance metrics\n• /sites - List all provisioned websites\n• /help - Display this help card",
-						html.EscapeString(update.Message.From.FirstName), host, getCPU(), getRAM().Pct, getRAM().Used, getRAM().Total, getDisk().Pct, getDisk().Used, getDisk().Total, getUptime())
+						html.EscapeString(update.Message.From.FirstName), host, cpu, ram.Pct, ram.Used, ram.Total, disk.Pct, disk.Used, disk.Total, getUptime())
 				} else if text == "/status" || text == "status" {
 					host, _ := os.Hostname()
 					services := map[string]string{
@@ -169,8 +172,9 @@ func startTelegramBotListener() {
 						avgLoad24h = sum / float64(count)
 					}
 
+					ram, disk, cpu := getRAM(), getDisk(), getCPU()
 					reply = fmt.Sprintf("📊 <b>VPS System Health Status</b>\n\n<b>Host:</b> %s\n⏱️ <b>Uptime:</b> %s\n📈 <b>CPU Usage:</b> %.1f%%\n🧠 <b>RAM Usage:</b> %.1f%% (%.2f / %.2f GB)\n💾 <b>Disk Usage:</b> %.1f%% (%.2f / %.2f GB)\n⏱️ <b>24h Load Avg:</b> %.2f\n\n⚙️ <b>Daemon Services:</b>\n%s\n🌐 <b>Active Sites:</b> %d",
-						host, getUptime(), getCPU(), getRAM().Pct, getRAM().Used, getRAM().Total, getDisk().Pct, getDisk().Used, getDisk().Total, avgLoad24h, servicesReport.String(), len(state.Sites))
+						host, getUptime(), cpu, ram.Pct, ram.Used, ram.Total, disk.Pct, disk.Used, disk.Total, avgLoad24h, servicesReport.String(), len(state.Sites))
 				} else if text == "/sites" || text == "sites" {
 					if len(state.Sites) == 0 {
 						reply = "🌐 <b>Active Sites:</b> None provisioned yet."
